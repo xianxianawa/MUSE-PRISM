@@ -767,3 +767,42 @@ GitHub Release `v0.1.2`（替代 v0.1.1 并撤回 v0.1.1）；手机覆盖升级
 - Release：<https://github.com/xianxianawa/MUSE-PRISM/releases/tag/v0.2.2>（Latest）；资产 `PRISM-v0.2.2.apk`（54,839,211 B / digest `sha256:b81be304…`）、`SHA256SUMS.txt`；v0.2.1 已撤回（只保留最新）；`v0.2.1` 的提交与插件仍保留在 git 历史与 `market/index-v5.json`。
 - `update.json` 已更新为 0.2.2 / v0.2.2 / `PRISM-v0.2.2.apk` / size 54839211 / sha `b81be304…`；GitHub raw 已核对为 0.2.2；Release 资产 HEAD 200、长度一致。
 - 三处备份（桌面 `MUSE-PRISM-全部备份-20261230` + zip、`OneDrive\文档\MUSE-PRISM-备份`、`D:\MUSE-PRISM-备份`）更新为 v0.2.2：APK / mapping / release notes / SHA256SUMS、最新 git bundle（main + master 完整历史）、v0.2.2 文档（含本审计）、六个插件修复包与补丁、关键验证截图；详见各备份内 `备份说明.txt` 与 `SHA256SUMS-备份.txt`。
+
+## 22. 目标收尾复验：v0.2.2 全新安装流程与「加入播放列表」待播队列（2026-12-30）
+
+> 本节为阶段目标（下一版本：审计加固其它在线音源与全新安装流程、播放页待播队列 / 加入队列、真机 / 模拟器 / 市场验证、发布 APK 与文档 / 三处备份）的最终证据。功能在 v0.1.2–v0.2.2 中完成；为确保**最终发布包本身**可用，在模拟器用发布包 APK 补做了全新安装与队列加入复验。
+
+### 22.1 全新安装流程（模拟器 `emulator-5554`，发布包 `PRISM-v0.2.2.apk`）
+
+| 项 | 结果 |
+|---|---|
+| 卸载后全新安装 | `adb uninstall com.muse.android` → 安装 `MUSE-release/PRISM-v0.2.2.apk`；`versionName=0.2.2 / versionCode=7` |
+| 首启权限与空状态 | 依次弹出系统通知权限、音频读取权限；主界面「未知曲目」；日志 `worker ready: {"node":"v18.20.4","hostApi":"2.0","plugins":[]}`、`ready; plugins: (none)`，**无任何自动安装** |
+| 音乐来源 | `PLATFORMS / 1`，仅「本地音乐」；应用更新卡片显示「当前 v0.2.2」 |
+| 插件市场 | 默认地址 `https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v5.json`；`已载 6 个插件`；市场版本 msr 1.0.1、netease 2.1.10、qq 2.1.1、kugou 2.1.2、bodian 0.1.9、bilibili 1.9.4；初始 `INSTALLED / 0` |
+| 按需安装 msr | 点塞壬唱片「安装」→ 卡片显示 `已安装 1.0.1` / `重新安装`；日志 `loaded msr 1.0.1` |
+| 按需安装 bilibili | 滚动到 bilibili 点「安装」→ `重新安装`，列表 `INSTALLED / 2` 且 `bilibili / 1.9.4`；日志 `loaded bilibili 1.9.4`；音乐来源变为 `PLATFORMS / 3`（本地音乐 + 塞壬唱片 + 哔哩哔哩音乐） |
+| 结论 | 最终 Release 包首次安装只有本地音乐；从市场按需安装得到的是加固后的当前版本（index-v5 / bilibili 1.9.4），不是旧版；无预装、无自动安装。对应 v0.1.2 的 debug 验证见 §17.2 |
+
+证据：`.build-logs/fresh1.xml`–`fresh13.xml`、`fresh-sources.png`、`fresh-market.png`（保留在构建日志；关键项已同步到备份 06-验证证据）。
+
+### 22.2 「加入播放列表」与播放页待播队列
+
+| 步骤 | 结果 |
+|---|---|
+| 空队列加入第 1 首 | 全新安装 + msr 环境，专辑《December Will Shine》（2 首）第 1 首行尾「加入播放列表」→ 直接起播：`media_session state=PLAYING(3)`，`metadata December Will Shine, 塞壬唱片-MSR`；自动进入播放页（`.build-logs/qadd1.xml`） |
+| 队列非空加入第 2 首 | 返回专辑点第 2 首行尾「加入播放列表」→ 解析后追加成功（无错误日志，原曲继续播放）；返回播放页打开底栏「播放列表」面板：**共 2 首**，第 1 首标「正在播放」、第 2 首《December Will Shine (Instrumental)》标「下一首」并带移除按钮（`.build-logs/qadd11.xml` / `qadd11.png`） |
+| 实现 | `OnlinePlaybackController.addToQueue()`：空队列直接 `playQueue` 起播；非空则 `resolveItem → appendToQueue → queueManager.appendSourceKey → appendPlanEntry`；各列表行尾「加入播放列表」入口覆盖搜索结果 / 收藏夹 / 专辑 / 歌单 / 发现 / 我的收藏；播放页底栏播放列表按钮打开 `PlayQueueSheet`（整张显示计划，未解析项「待加载」，点未解析按来源从该位置起播，已解析可移除） |
+
+### 22.3 目标完成核对
+
+| 目标项 | 完成证据 |
+|---|---|
+| 审计并加固其余在线音源（412/403 请求风暴、掉登录、限流等） | 审计报告 `docs/plugin-audit/REPORT-kugou-bodian-msr.md`、`REPORT-netease-qq.md`；修复版 kugou 2.1.2 / bodian 0.1.9 / msr 1.0.1 / netease 2.1.10 / qq 2.1.1 / bilibili 1.9.4 已进入市场 index-v5；懒解析队列 / 不整列并发（§18）、插件重装不掉登录（§18）、bilibili 风控参数与 CDN 修复（§18）、bilibili 分 P（§20） |
+| 全新安装流程 | §17.2（v0.1.2 debug）+ 本节 22.1（最终 v0.2.2 Release 包，index-v5 按需安装） |
+| 导航问题 | §18（切源后返回 + 菜单空白：导航 pop 守卫）；v0.2.x 复测未见回归 |
+| 播放页 / 歌词界面的简洁播放列表（待播队列）与加入队列 | 本节 22.2；§20 跨模块复测中网易云 / 酷狗 / 波点 / 塞壬均验证了「共 N 首」整张歌单的播放列表面板 |
+| 真机 / 模拟器 / 市场验证 | §20.3 真机、§20.4 模拟器 App 内更新、§20.5 六音源、§21.3 v0.2.2 弹层文案；本节市场全新安装验证 |
+| 发布 APK、更新文档与三处备份 | Release v0.2.2（Latest）、update.json 0.2.2、README / CHANGELOG / THIRD_PARTY / 审计 §20–§22、market-overrides README；桌面 / OneDrive / D 盘备份（§21.4，含本节后的文档与证据同步） |
+
+结论：该阶段目标已达成，最终对外版本为 **PRISM v0.2.2**；后续新反馈另开版本处理。
