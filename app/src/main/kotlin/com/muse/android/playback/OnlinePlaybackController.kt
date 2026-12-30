@@ -74,6 +74,16 @@ class OnlinePlaybackController @Inject constructor(
     fun clearNotice() = _state.update { it.copy(notice = null) }
 
     /**
+     * 当前来源歌单的「补齐剩余页」回调：播放页「上一首 / 下一首」从 plan 位置重新起播时，
+     * 新一轮 [playProgressive] 要继续继承它，否则重新起播后 plan 又会退回已加载的那几页。
+     */
+    @Volatile
+    private var currentLoadRemaining: (suspend (loaded: List<Song>) -> List<Song>)? = null
+
+    /** 上一首 / 下一首从 plan 位置重新起播时要继承的补页回调；非来源歌单（单曲 / 搜索结果）时为 null */
+    fun loadRemainingForPlan(): (suspend (loaded: List<Song>) -> List<Song>)? = currentLoadRemaining
+
+    /**
      * 把 Provider 在「解析播放地址」阶段抛的错误映射成用户能据以行动的一句话。
      * 「不可见 / 已失效」（上游 404）多数不是视频真没了，而是平台对未登录 / 非粉丝 / 非会员账号的限制——
      * 提示「去登录」比「已失效」有用。阶段二验收时 B 站收藏夹已复现。
@@ -215,14 +225,23 @@ class OnlinePlaybackController @Inject constructor(
      * 顺序上先补点的那首之后的、再补之前的（插到队首，保持原列表顺序）。
      * 单曲解析失败只跳过并提示；遇到限流只退避重试一次，仍失败就停止补队列（当前播放不受影响）。
      */
-    fun playProgressive(songs: List<Song>, startIndex: Int, resolvingKey: String? = null) {
+    fun playProgressive(
+        songs: List<Song>,
+        startIndex: Int,
+        resolvingKey: String? = null,
+        loadRemaining: (suspend (loaded: List<Song>) -> List<Song>)? = null,
+    ) {
         if (songs.isEmpty()) return
+        currentLoadRemaining = loadRemaining
         val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
         val generation = playGeneration.incrementAndGet()
         val epochBefore = playerController.queueEpoch.value
         _state.value = OnlinePlaybackState(resolving = resolvingKey ?: songs[safeIndex].ref.key)
         scope.launch {
             val skipped = mutableListOf<Pair<Song, Throwable>>()
+            // 来源歌单可能分页且只加载了前几页：后台把剩余页补齐后并入 plan / source，新曲目继续懒解析入队
+            val allSongs = mutableListOf<Song>().apply { addAll(songs) }
+            var remainingLoaded = false
             // 先把整张歌单的元数据入库：播放器里只保留前瞻窗口，重启恢复时要按 key 反查完整歌单的歌曲信息
             runCatching { songDao.upsertAll(songs.map { it.toEntity() }) }
             // 1) 先解析用户点的那一首；失败就直接报错，不静默跳歌
@@ -244,7 +263,7 @@ class OnlinePlaybackController @Inject constructor(
             queueManager.setSource(songs.map { it.ref.key }, safeIndex, QueueManager.SOURCE_ONLINE)
             // 播放列表面板展示整张歌单（未解析的曲目也列出；点它们会从该位置重新起播）
             playerController.setQueuePlan(
-                songs.map { QueueEntry(key = it.ref.key, title = it.title, artist = it.artist, coverUrl = it.coverUrl) },
+                allSongs.map { QueueEntry(key = it.ref.key, title = it.title, artist = it.artist, coverUrl = it.coverUrl) },
             )
             var afterCursor = safeIndex + 1
             var beforeCursor = safeIndex - 1
@@ -256,12 +275,12 @@ class OnlinePlaybackController @Inject constructor(
 
             suspend fun appendAhead(limit: Int): Boolean {
                 var count = 0
-                while (count < limit && afterCursor < songs.size) {
+                while (count < limit && afterCursor < allSongs.size) {
                     val index = afterCursor
-                    when (val r = appendOne(songs[index], generation, epoch, prepend = false)) {
+                    when (val r = appendOne(allSongs[index], generation, epoch, prepend = false)) {
                         is AppendResult.Appended -> { afterCursor = index + 1; count += 1 }
                         is AppendResult.Skipped -> {
-                            skipped += songs[index] to r.error
+                            skipped += allSongs[index] to r.error
                             afterCursor = index + 1
                             count += 1
                         }
@@ -281,10 +300,10 @@ class OnlinePlaybackController @Inject constructor(
                 var count = 0
                 while (count < limit && beforeCursor >= 0) {
                     val index = beforeCursor
-                    when (val r = appendOne(songs[index], generation, epoch, prepend = true)) {
+                    when (val r = appendOne(allSongs[index], generation, epoch, prepend = true)) {
                         is AppendResult.Appended -> { beforeCursor = index - 1; count += 1 }
                         is AppendResult.Skipped -> {
-                            skipped += songs[index] to r.error
+                            skipped += allSongs[index] to r.error
                             beforeCursor = index - 1
                             count += 1
                         }
@@ -300,20 +319,53 @@ class OnlinePlaybackController @Inject constructor(
                 return playGeneration.get() == generation && playerController.queueEpoch.value == epoch
             }
 
+            /** 把后台补齐的剩余页并入 plan / source（去重后按原顺序追加），返回新增数 */
+            suspend fun mergeRemaining(): Int {
+                if (loadRemaining == null || remainingLoaded) return 0
+                return try {
+                    remainingLoaded = true
+                    // 回调拿到当前已知的全部曲目（含前几轮补页的），返回完整列表；以「新列表减去已知」决定新增
+                    val known = allSongs.toList()
+                    val merged = withTimeout(REMAINING_TIMEOUT_MS) { loadRemaining(known) }
+                    val existing = allSongs.mapTo(HashSet()) { it.ref.key }
+                    val fresh = merged.filter { it.ref.key !in existing }
+                    if (fresh.isEmpty()) return 0
+                    runCatching { songDao.upsertAll(fresh.map { it.toEntity() }) }
+                    allSongs += fresh
+                    playerController.setQueuePlan(
+                        allSongs.map { QueueEntry(key = it.ref.key, title = it.title, artist = it.artist, coverUrl = it.coverUrl) },
+                    )
+                    queueManager.setSource(allSongs.map { it.ref.key }, playerController.state.value.planIndex, QueueManager.SOURCE_ONLINE)
+                    fresh.size
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (playGeneration.get() == generation) {
+                        _state.update { it.copy(notice = "后续曲目未加入播放列表：${e.message ?: "读取失败"}（当前播放不受影响）") }
+                    }
+                    0
+                }
+            }
+
             // 2) 前瞻窗口：先只解析点的那首附近少量曲目（后 4 首、前 2 首），不再点一首就解析整张列表；
             //    之后随播放推进（或用户按上一首/下一首）再逐批补队列，保证「播放全部」能连续播完。
             if (!appendAhead(LOOKAHEAD_AHEAD)) return@launch
             if (!prependBehind(LOOKAHEAD_BEFORE)) return@launch
             if (skipped.isNotEmpty()) _state.update { it.copy(notice = skippedNotice(skipped)) }
 
+            // 3) 补齐来源歌单剩余页（若有）：每页 1 个元数据请求，不解析音频；并入 plan 后播放列表显示真实总数，
+            //    新曲目继续由下面的循环懒解析入队
+            mergeRemaining()
+            if (playGeneration.get() != generation || playerController.queueEpoch.value != epoch) return@launch
+
             while (true) {
                 if (playGeneration.get() != generation || playerController.queueEpoch.value != epoch) return@launch
                 val st = playerController.state.value
-                if (afterCursor >= songs.size && beforeCursor < 0) {
+                if (afterCursor >= allSongs.size && beforeCursor < 0) {
                     if (skipped.isNotEmpty()) _state.update { it.copy(notice = skippedNotice(skipped)) }
                     return@launch
                 }
-                if (afterCursor < songs.size && st.queueIndex >= st.queueSize - REFILL_WHEN_LEFT) {
+                if (afterCursor < allSongs.size && st.queueIndex >= st.queueSize - REFILL_WHEN_LEFT) {
                     if (!appendAhead(LOOKAHEAD_AHEAD)) return@launch
                     if (skipped.isNotEmpty()) _state.update { it.copy(notice = skippedNotice(skipped)) }
                 } else if (beforeCursor >= 0 && st.queueIndex <= BACKFILL_WHEN_INDEX) {
@@ -479,6 +531,10 @@ class OnlinePlaybackController @Inject constructor(
         const val REFILL_WHEN_LEFT = 2
         const val BACKFILL_WHEN_INDEX = 1
         const val QUEUE_POLL_MS = 800L
+        /** 「下一首」请求后的短轮询间隔 */
+        const val NEXT_RESPONSE_DELAY_MS = 150L
+        /** 补齐来源歌单剩余页的总超时 */
+        const val REMAINING_TIMEOUT_MS = 60_000L
         /** 会员 / 付费限制常见关键词（插件原始错误文案） */
         val MEMBERSHIP_KEYWORDS = listOf(
             "vip", "svip", "会员", "付费", "购买", "数字专辑", "试听", "仅限",

@@ -3,6 +3,7 @@ package com.muse.android.update
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.muse.android.BuildConfig
@@ -13,6 +14,8 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -45,39 +48,55 @@ class AppUpdater @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
 
     fun currentVersion(): String = BuildConfig.VERSION_NAME
 
-    /** 检查更新：优先 GitHub API（权威、无缓存延迟），失败时回退到仓库里的 update.json 清单（jsDelivr / raw） */
+    /**
+     * 检查更新：GitHub API（权威、无缓存延迟）与仓库 update.json 清单（jsDelivr 国内直连快、不受 API 限流）
+     * 并发请求，取两者中版本更高的那个——既不受 jsDelivr 对 @main 的缓存滞后影响（新版本刚发布也能查到），
+     * 也不会因为国内直连 api.github.com 超时让用户干等。两边都失败才报错。
+     */
     suspend fun check(): UpdateCheckResult = withContext(Dispatchers.IO) {
-        var lastError: Throwable? = null
-        var info: UpdateInfo? = null
-        try {
-            info = fetchFromGithubApi()
-        } catch (e: Exception) {
-            lastError = e
-        }
-        if (info == null) {
-            for (url in MANIFEST_URLS) {
+        // 两路并发：国内直连 api.github.com 可能要等满超时才失败，不能让它挡住清单那一路
+        val errors = java.util.Collections.synchronizedList(mutableListOf<Throwable>())
+        val results = coroutineScope {
+            val api = async {
                 try {
-                    info = fetchFromManifest(url)
-                    break
+                    fetchFromGithubApi()
                 } catch (e: Exception) {
-                    lastError = e
+                    errors += e
+                    null
                 }
             }
+            val manifest = async {
+                for (url in MANIFEST_URLS) {
+                    try {
+                        return@async fetchFromManifest(url)
+                    } catch (e: Exception) {
+                        errors += e
+                    }
+                }
+                null
+            }
+            listOfNotNull(api.await(), manifest.await())
         }
-        val latest = info ?: throw IOException("检查更新失败：${lastError?.message ?: "无法连接服务器"}")
+        // 清单可能被 CDN 缓存住旧版本；API 不会被缓存。版本不同时取高的，避免「刚发布却提示已是最新」；
+        // 版本相同时优先 API 那份（带 Release 附件的 sha256 digest，校验更可信）
+        val latest = pickLatest(results) ?: throw IOException("检查更新失败：${errors.lastOrNull()?.message ?: "无法连接服务器"}")
         if (compareVersions(latest.version, currentVersion()) > 0) UpdateCheckResult.Available(latest) else UpdateCheckResult.UpToDate
     }
 
     /** 下载 APK 到 cache/updates，校验大小与 SHA-256；失败会删掉半截文件并抛异常 */
-    suspend fun download(info: UpdateInfo, onProgress: (downloaded: Long, total: Long) -> Unit): File =
+    suspend fun download(
+        info: UpdateInfo,
+        onProgress: (downloaded: Long, total: Long) -> Unit,
+        onSourceChanged: (attempt: Int, total: Int) -> Unit = { _, _ -> },
+    ): File =
         withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
@@ -86,52 +105,92 @@ class AppUpdater @Inject constructor(
                 ?: "PRISM-${info.version}.apk"
             val out = File(dir, name)
             try {
-                val request = Request.Builder()
-                    .url(info.apkUrl)
-                    .header("User-Agent", "PRISM-Android/${BuildConfig.VERSION_NAME}")
-                    .header("Accept", "application/octet-stream")
-                    .build()
-                val downloader = client.newBuilder()
-                    .connectTimeout(15, TimeUnit.SECONDS)
-                    .readTimeout(90, TimeUnit.SECONDS)
-                    .build()
-                downloader.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw IOException("下载失败：HTTP ${response.code}")
-                    val body = response.body ?: throw IOException("下载失败：响应为空")
-                    val total = body.contentLength().takeIf { it > 0 } ?: info.size
-                    body.byteStream().use { input ->
-                        out.outputStream().use { os ->
-                            val buf = ByteArray(64 * 1024)
-                            var downloaded = 0L
-                            var lastReport = 0L
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                os.write(buf, 0, n)
-                                downloaded += n
-                                if (downloaded - lastReport >= 256 * 1024) {
-                                    lastReport = downloaded
-                                    onProgress(downloaded, total)
-                                }
-                            }
-                            onProgress(downloaded, total)
-                        }
+                // 国内直连 GitHub Release 往往只有几十 KB/s 甚至超时：先走国内加速镜像，失败 / 太慢 / 校验不符再换下一个，
+                // 官方直链始终作为兜底。镜像只是传输通道——大小 + SHA-256 必须与 GitHub 发布信息一致才会安装。
+                var lastError: IOException? = null
+                val candidates = downloadCandidates(info)
+                for ((index, url) in candidates.withIndex()) {
+                    Log.i(TAG, "update download attempt ${index + 1}/${candidates.size}: ${hostOf(url)}")
+                    try {
+                        downloadFrom(url, info, out, onProgress)
+                        verify(out, info)
+                        Log.i(TAG, "update download ok from ${hostOf(url)} (${out.length()} B)")
+                        return@withContext out
+                    } catch (e: IOException) {
+                        lastError = e
+                        runCatching { out.delete() }
+                        Log.w(TAG, "update download failed from ${hostOf(url)}: ${e.message}")
+                        // 换源：进度从 0 重新开始，让 UI 知道（否则进度条会停在上一源的半截位置）
+                        onProgress(0L, info.size)
+                        onSourceChanged(index + 2, candidates.size)
                     }
                 }
-                val expectedSize = info.size
-                if (expectedSize > 0 && out.length() != expectedSize) {
-                    throw IOException("下载不完整（${out.length()} / $expectedSize 字节），请重试")
-                }
-                val expectedSha = info.sha256?.lowercase()?.takeIf { it.isNotBlank() }
-                if (expectedSha != null && sha256(out) != expectedSha) {
-                    throw IOException("安装包校验失败（SHA-256 不匹配），已删除，请重试")
-                }
-                out
+                throw IOException("下载失败（已尝试 ${candidates.size} 个下载源）：${lastError?.message ?: "网络不可用"}", lastError)
             } catch (e: Exception) {
                 runCatching { out.delete() }
                 throw e
             }
         }
+
+    /**
+     * APK 下载候选地址：国内加速镜像在前、GitHub 官方直链兜底。
+     * 只对 `github.com/.../releases/download/...` 形式的官方地址套镜像；清单里若已是自定义地址（如自建 CDN）则原样优先。
+     */
+    internal fun downloadCandidates(info: UpdateInfo): List<String> = downloadCandidates(info.apkUrl)
+
+    /** 从单个地址下载到 [out]；起连超过 [CONNECT_TIMEOUT_S]、中途停滞超过 [STALL_TIMEOUT_S] 都视为该源不可用 */
+    private fun downloadFrom(url: String, info: UpdateInfo, out: File, onProgress: (downloaded: Long, total: Long) -> Unit) {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "PRISM-Android/${BuildConfig.VERSION_NAME}")
+            .header("Accept", "application/octet-stream")
+            .build()
+        val downloader = client.newBuilder()
+            .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
+            .readTimeout(STALL_TIMEOUT_S, TimeUnit.SECONDS)
+            .build()
+        downloader.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("下载失败：HTTP ${response.code}")
+            val body = response.body ?: throw IOException("下载失败：响应为空")
+            // 加速站限流 / 防护页会以 200 返回 HTML：不是 APK 就立刻换源，不浪费一次完整下载
+            val contentType = body.contentType()?.toString().orEmpty()
+            if (contentType.startsWith("text/") || contentType.contains("json")) {
+                throw IOException("下载源返回了网页而非安装包（$contentType）")
+            }
+            // 有些镜像不回 Content-Length；用发布信息里的 size 兜底，进度条才不会一直 0%
+            val total = body.contentLength().takeIf { it > 0 } ?: info.size
+            body.byteStream().use { input ->
+                out.outputStream().use { os ->
+                    val buf = ByteArray(64 * 1024)
+                    var downloaded = 0L
+                    var lastReport = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        os.write(buf, 0, n)
+                        downloaded += n
+                        if (downloaded - lastReport >= 256 * 1024) {
+                            lastReport = downloaded
+                            onProgress(downloaded, total)
+                        }
+                    }
+                    onProgress(downloaded, total)
+                }
+            }
+        }
+    }
+
+    /** 校验已下载文件与发布信息一致；任何一项不符都抛 [IOException] 让调用方换源 */
+    private fun verify(out: File, info: UpdateInfo) {
+        val expectedSize = info.size
+        if (expectedSize > 0 && out.length() != expectedSize) {
+            throw IOException("下载不完整（${out.length()} / $expectedSize 字节）")
+        }
+        val expectedSha = info.sha256?.lowercase()?.takeIf { it.isNotBlank() }
+        if (expectedSha != null && sha256(out) != expectedSha) {
+            throw IOException("安装包校验失败（SHA-256 不匹配）")
+        }
+    }
 
     fun canInstallPackages(): Boolean = runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(true)
 
@@ -219,6 +278,47 @@ class AppUpdater @Inject constructor(
             "https://fastly.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/update.json",
             "https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/update.json",
         )
+
+        /** 纯函数版（单元测试用）：给定官方 APK 直链，返回「镜像… + 官方」的尝试顺序 */
+        internal fun downloadCandidates(apkUrl: String): List<String> {
+            val official = apkUrl.trim()
+            if (!GITHUB_RELEASE_PATTERN.containsMatchIn(official)) return listOf(official)
+            return RELEASE_MIRRORS.map { it + official } + official
+        }
+
+        /**
+         * GitHub API 与 update.json 清单两路结果取其一：版本不同取更高的（清单可能被 CDN 缓存住旧版本）；
+         * 版本相同时优先带 sha256 的（API 的 Release digest），其次优先 API 来源。
+         */
+        internal fun pickLatest(results: List<UpdateInfo>): UpdateInfo? =
+            results.maxWithOrNull(
+                Comparator<UpdateInfo> { a, b -> compareVersions(a.version, b.version) }
+                    // 同版本：有 sha256 的排前面（isNullOrBlank 为 false 的更大）
+                    .thenComparator { a, b -> b.sha256.isNullOrBlank().compareTo(a.sha256.isNullOrBlank()) },
+            )
+
+        /** 日志用：只记主机名，不把完整签名 URL 写进 logcat */
+        private fun hostOf(url: String): String = runCatching { java.net.URI(url).host ?: url }.getOrDefault(url)
+
+        private const val TAG = "PRISM-Update"
+        /** GitHub Release 资产直链（`github.com/<owner>/<repo>/releases/download/<tag>/<file>`） */
+        private val GITHUB_RELEASE_PATTERN = Regex("""^https://github\.com/[^/\s]+/[^/\s]+/releases/download/[^/\s]+/[^/\s]+\.apk$""", RegexOption.IGNORE_CASE)
+        /**
+         * 国内可达的 GitHub Release 加速镜像（前缀式：拼接在官方直链前）。顺序即尝试顺序；
+         * 都是第三方公益站点，随时可能下线 / 限速，所以下载失败、停滞或校验不符都会自动换下一个，最后回官方直链。
+         * 2026-12-31 国内直连实测（52 MB APK 首兆）：gh-proxy.org ≈ 200 KB/s、首字节 1.3 s；
+         * ghfast.top / gh-proxy.com / moeyy / llkk 握手或读取超时；官方直连 ≈ 17 KB/s。顺序按实测速度排。
+         */
+        private val RELEASE_MIRRORS = listOf(
+            "https://gh-proxy.org/",
+            "https://gh-proxy.com/",
+            "https://ghfast.top/",
+            "https://ghproxy.net/",
+        )
+        /** 起连超时：镜像站挂了要在几秒内感知到，不能让用户对着 0% 等 */
+        private const val CONNECT_TIMEOUT_S = 8L
+        /** 停滞超时：连续这么久没收到任何字节就判定该源太慢，换下一个 */
+        private const val STALL_TIMEOUT_S = 20L
 
         private fun sha256(file: File): String {
             val md = MessageDigest.getInstance("SHA-256")

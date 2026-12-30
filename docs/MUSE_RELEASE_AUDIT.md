@@ -873,3 +873,61 @@ GitHub Release `v0.1.2`（替代 v0.1.1 并撤回 v0.1.1）；手机覆盖升级
 - 直接升级到 **v0.2.3**（App 内「检查更新」或 Release APK 覆盖安装）后，市场默认读 index-v6，QQ 音乐可正常安装；已装插件与登录保留。
 - 暂时不更新 App（≤v0.2.2）：进入 ⚙ → 插件市场 →「市场地址」改为 raw 的 `https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index-v6.json`（或 testingcf / fastly 的 index-v6）→ 刷新 → 安装 QQ。旧默认 `index-v5` 的 CDN 缓存可能仍指向旧 URL，等缓存过期或更新 App 最稳。
 - 今后任何插件包内容变化都会得到新的哈希文件名，不会再次因 CDN 同名旧缓存导致 size/sha 不符；App 的镜像回退也会在单个节点缓存异常时兜底。
+
+## 24. 阶段二十 v0.2.4：大歌单播放列表补页 + App 内更新国内下载加速（2026-12-31）
+
+### 24.1 用户反馈
+
+1. 网易云音乐：「上限是只显示 50 首吗？划了不加载，第 50 首就不往下加载了，点那个下一首它没有反应。但我点进我的歌单往下滑，从中间挑了一首，现在变成 150 首了。」截图：播放列表面板「共 50 首」，除当前曲外全部「待加载」。截图保存于 `.build-logs/qq-before-error.jpg` 同目录的会话记录。
+2. 「应用里更新检查下载后下载速度很慢，得挂 VPN 下载速度才能快，是不是没有挂国内镜像源之类的？」
+
+### 24.2 根因一：播放列表只含「已加载页」
+
+- 所有音源的歌单详情都走 `CollectionDetailViewModel`：`PAGE_SIZE = 50`，列表滑到底才 `loadMore`。
+- `play()` 直接把 `ui.songs`（点歌时已加载的那几页）传给 `OnlinePlaybackController.playProgressive`，`setQueuePlan` / `queueManager.setSource` 就只有这些 → 面板「共 50 首」。
+- 「下一首」没反应：`PlayerController.next()` 只调 `seekToNextMediaItem()`，懒解析队列在播放器里只放「点的那首 + 后 4 + 前 2」的前瞻窗口；手动跳到窗口最后一首时播放器没有下一项可跳，`hasNext`（只看 `p.hasNextMediaItem()`）为 false，按钮直接置灰。懒解析循环按 800 ms 轮询补队列，但 `next()` 本身不等待。
+- 「从中间挑一首变 150 首」：用户先在歌单页滑到底触发翻页（已加载 3 页 = 150 首），再点歌 → 这 150 首成了 plan。这恰好印证了「plan = 点歌时已加载页」。
+
+### 24.3 修复一
+
+- `OnlinePlaybackController.playProgressive(songs, startIndex, resolvingKey, loadRemaining)`：新增补页回调。起播 + 前瞻窗口（后 4 前 2）补好后，后台调用 `loadRemaining(已知全部)` 把剩余页拉完，去重后并入 `allSongs`，同步 `setQueuePlan` / `setSource`；新曲目继续由原懒解析循环逐首解析入队。回调 60 s 超时、失败只提示「后续曲目未加入播放列表…（当前播放不受影响）」。
+- `CollectionDetailViewModel`：`fetchedPages` 记录已拉过的页（列表翻页与补页共用，不重复请求）；`loadAllRemaining(loaded, knownPages)` 从已知页之后拉到平台报告无更多或该页无新曲目为止，单次上限 200 页（防 `more` 永远为 true）。拉到的曲目顺带并入页面列表，用户回到歌单页滑到底不用再等。
+- `OnlineLibraryViewModel.playLiked`：「我喜欢的音乐」以前只播前 100 首（`LIKED_PLAY`），现在同样传入补页回调（每页 100）。
+- `PlayerController`：新增 `setPlanJumpHandler`，`hasNext / hasPrevious` 在 plan 模式下额外看 plan 中当前曲之后 / 之前是否还有曲目；`next()` / `previous()` 在播放器窗口边缘时走 handler 从 plan 对应位置重新起播（`AppViewModel.playFromPlan` → `playProgressive`，只解析那一首，1~2 个请求即出声；并继承 `loadRemainingForPlan()`，plan 不退回已加载页）。面板点选与播放页上下首共用这条路径。
+- 单测：`PluginMarketTest` 等既有 52 项 + `VersionCompareTest` 新增 6 项（见 24.6）共 63 项全过。
+
+### 24.4 根因二：更新下载只有 GitHub 官方直链
+
+- `AppUpdater.download()` 只请求 `info.apkUrl`（`github.com/.../releases/download/...`），`readTimeout(90 s)`，没有任何镜像。国内直连 GitHub Release 实测（本机不走代理，52 MB APK 首兆 1 MB）：
+
+| 源 | 结果 |
+|---|---|
+| **gh-proxy.org** | **200，首字节 1.3 s，≈ 204 KB/s** |
+| ghproxy.net | 200，首字节 5.5–7.3 s，≈ 9–12 KB/s |
+| github.com 官方直链 | 200，首字节 7.8 s，≈ 17 KB/s |
+| ghfast.top / gh-proxy.com / moeyy / llkk / mirror.ghproxy | 握手或读取超时 |
+| ghproxy.cn / ghproxy.cc / kkgithub / ghp.ci / hub.gitmirror | 403 / 证书错误 / 域名不存在 |
+
+  公益镜像站时好时坏，且本机网络不能代表用户手机；所以代码做成「镜像优先 + 失败自动换源 + 官方兜底」而不是硬绑一个。
+- `check()` 串行先问 `api.github.com`（国内直连常超时），失败才读 jsDelivr 清单；而清单对 `@main` 有缓存滞后。
+
+### 24.5 修复二
+
+- `AppUpdater.downloadCandidates(apkUrl)`：只对 `github.com/<owner>/<repo>/releases/download/<tag>/<file>.apk` 形式套镜像（前缀拼接），顺序 `gh-proxy.org → gh-proxy.com → ghfast.top → ghproxy.net → 官方直链`；清单里给的自定义地址原样使用。
+- `download()`：逐个候选下载 + `verify()`（大小 + SHA-256 必须与 GitHub 发布信息一致），任一失败删半截文件换下一个；起连超时 8 s、停滞超时 20 s（连续无字节即判该源太慢）；`Content-Type` 为 `text/*` 或 `*json`（限流 / 防护页）立刻换源；全部失败才报「下载失败（已尝试 N 个下载源）」。`onSourceChanged` 回调让 UI 显示「下载源较慢，正在切换第 N 个下载源」，进度归零不突兀。
+- `check()`：GitHub API 与 `update.json` 清单并发（`coroutineScope + async`），`pickLatest()` 取版本更高的；同版本优先带 sha256 的（API 的 Release digest）。两边都失败才报错。
+- 日志 tag `PRISM-Update`：记录每次尝试的源主机名与结果（不写完整签名 URL）。
+
+### 24.6 验证
+
+- 单元测试 63 项全过（`gradlew test`）：`VersionCompareTest` 11 项（新增 `downloadCandidates` 镜像顺序 / 非 GitHub 地址不套镜像；`pickLatest` 清单滞后取高版本 / 数字段比较 / 同版本优先 sha256 / 空列表）；其余 `PluginMarketTest 7`、`PluginPackageInstallerTest 12`、`LrcParserTest 10`、`NodeProtocolTest 8`、`NodeProviderLoginTest 5`、`ProviderRegistryTest 10`。
+- `gradlew test :app:assembleRelease` 退出 0；APK 54,855,595 B，SHA-256 `9DF9B4CE536F4B8A8EC63D69BD79B832A83E37B6CFD36F1463FB5AD213EC3D39`，`versionCode 9 / versionName 0.2.4`，签名沿用 `CN=MUSE-PRISM`。
+- 模拟器 `emulator-5554`（v0.2.4，装 `netease 2.1.10`，未登录）：网易云发现页 → 「2025爆火的网络金曲」歌单（**222 首**）→ 点第 1 首 → 播放列表面板显示「**共 222 首**」（修复前 50）。证据：`.build-logs/queue222.png`、`pq39.xml`、`pq40.xml`。
+- 面板点第 6 首（待加载位置）→ 「到时说爱我」从该位置起播成功；连按「下一首」5 次：6 → 7「左转灯」→ 8「第57次取消发送」→ 9「把回忆拼好给你」→ 10「在加纳共和国离婚」→ **11「最渣男主角」**（第 5 次越过解析窗口边界，修复前无反应）；再按「上一首」3 次回到第 8 首正常。面板保持「共 222 首」。证据：`pq42.xml` ~ `pq45.xml`。无 FATAL。
+- 更新下载镜像：本机国内直连实测见 24.4；App 内下载链路（候选顺序、超时换源、校验门槛）由单测覆盖。**本次模拟器已是 v0.2.4、线上最新为 v0.2.3，未能走一次真实「下载 → 安装」E2E**；发布 v0.2.4 后用 v0.2.3 的设备检查更新即可验证（logcat `PRISM-Update` 可看到实际命中的源）。
+- 真机未连接（与 §23 相同），未在真机复测。
+
+### 24.7 已知限制
+
+- 补页是元数据请求：平台歌单分页接口慢 / 限流时，面板总数会晚几秒才变成真实值（当前播放不受影响）；补页失败会提示且 plan 保持已加载页数。
+- 加速镜像都是第三方公益站，随时可能下线或限速；任何情况下 SHA-256 校验不通过的包都不会被安装。

@@ -8,6 +8,7 @@ import com.muse.android.playback.OnlinePlaybackController
 import com.muse.core.model.Playlist
 import com.muse.core.model.ProviderAccount
 import com.muse.core.model.ProviderError
+import com.muse.core.model.key
 import com.muse.core.player.PlayerController
 import com.muse.core.player.PlayerUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -118,14 +119,30 @@ class OnlineLibraryViewModel @Inject constructor(
         }
     }
 
-    /** 点「喜欢的音乐」→ 拉第 1 页全部当队列播；更多页由合集页负责（这里只播前 LIKED_PLAY 首） */
+    /**
+     * 点「喜欢的音乐」→ 拉第 1 页（LIKED_PLAY 首）立即当队列播；起播后由后台把剩余页补齐并入播放列表
+     * （以前只播前 100 首，超过 100 首的「喜欢的音乐」到第 100 首就没有下一首了）。
+     */
     fun playLiked() {
         val gen = platformSession.generation.value
         viewModelScope.launch {
             try {
                 val page = platformSession.likedSongsCurrent(1, LIKED_PLAY)
                 if (gen != platformSession.generation.value || page.items.isEmpty()) return@launch
-                playback.playProgressive(page.items, startIndex = 0)
+                var knownPages = 1
+                val loader: suspend (List<com.muse.core.model.Song>) -> List<com.muse.core.model.Song> = { loaded ->
+                    val known = loaded.toMutableList()
+                    var more = page.more
+                    while (more && gen == platformSession.generation.value) {
+                        val next = platformSession.likedSongsCurrent(knownPages + 1, LIKED_PLAY)
+                        knownPages += 1
+                        val fresh = next.items.filter { s -> known.none { it.ref.key == s.ref.key } }
+                        known += fresh
+                        more = next.more && fresh.isNotEmpty()
+                    }
+                    known
+                }
+                playback.playProgressive(page.items, startIndex = 0, loadRemaining = loader)
             } catch (e: ProviderError) {
                 _ui.update { it.copy(failure = e.message) }
             }
@@ -136,7 +153,7 @@ class OnlineLibraryViewModel @Inject constructor(
         const val TIMEOUT_MS = 15_000L
         /** 头部预览显示几首 */
         const val LIKED_PREVIEW = 3
-        /** 点「播放」时一次入队的首数 */
-        const val LIKED_PLAY = 100
+    /** 「喜欢的音乐」每页拉取的首数（首屏 + 后台补页） */
+    const val LIKED_PLAY = 100
     }
 }

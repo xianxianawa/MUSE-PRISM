@@ -108,6 +108,17 @@ class PlayerController @Inject constructor(
     /** 来源歌单完整列表（显示用）；由 OnlinePlaybackController / AppViewModel / Restorer 设置 */
     private var plan: List<QueueEntry> = emptyList()
 
+    /**
+     * 「上一首 / 下一首」在播放器窗口边缘、但来源歌单（plan）同一侧还有曲目时的处理：
+     * 懒解析队列里播放器只放前瞻窗口，直接 seek 没有可跳的项。由 App 层注入「从 plan 第 index 首起播」
+     * （通常只解析那一首，1~2 个请求即出声）。
+     */
+    private var planJump: ((index: Int) -> Unit)? = null
+
+    fun setPlanJumpHandler(handler: ((index: Int) -> Unit)?) {
+        planJump = handler
+    }
+
     private var progressJob: kotlinx.coroutines.Job? = null
     /** 连上 Service 后要跑一次的回调（恢复上次会话等）；已连上时立即执行 */
     private val onConnected = mutableListOf<() -> Unit>()
@@ -263,8 +274,9 @@ class PlayerController @Inject constructor(
                 plan = plan,
                 planIndex = planIndex,
                 resolvedKeys = resolvedKeys,
-                hasNext = p.hasNextMediaItem(),
-                hasPrevious = p.hasPreviousMediaItem(),
+                // 来源歌单模式下，播放器窗口之外还有曲目也算「有上/下一首」（点它由 [next] / [previous] 从 plan 位置起播）
+                hasNext = p.hasNextMediaItem() || (planIndex >= 0 && planIndex < plan.lastIndex),
+                hasPrevious = p.hasPreviousMediaItem() || (planIndex > 0),
                 shuffle = p.shuffleModeEnabled,
                 repeatMode = p.repeatMode,
                 isAlternative = md?.extras?.getBoolean(EXTRA_ALTERNATIVE_SOURCE) == true,
@@ -358,8 +370,33 @@ class PlayerController @Inject constructor(
         if (p.isPlaying) p.pause() else p.play()
     }
 
-    fun next() { controller?.seekToNextMediaItem() }
-    fun previous() { controller?.seekToPreviousMediaItem() }
+    /** 上一首：窗口首但来源歌单前面还有曲目时，从 plan 位置起播（与 [next] 对称） */
+    fun previous() {
+        val p = controller ?: return
+        if (p.hasPreviousMediaItem()) {
+            p.seekToPreviousMediaItem()
+            return
+        }
+        val handler = planJump ?: return
+        val planIndex = _state.value.planIndex
+        if (planIndex > 0) handler(planIndex - 1)
+    }
+
+    /**
+     * 下一首：播放器窗口里还有下一项直接跳；窗口末尾但来源歌单（plan）还有后续曲目时，
+     * 从 plan 的下一首位置起播（[planJump] 由 App 层注入，会立即解析那一首，不等懒解析轮询）。
+     */
+    fun next() {
+        val p = controller ?: return
+        if (p.hasNextMediaItem()) {
+            p.seekToNextMediaItem()
+            return
+        }
+        val handler = planJump ?: return
+        val planIndex = _state.value.planIndex
+        if (planIndex in plan.indices && planIndex < plan.lastIndex) handler(planIndex + 1)
+    }
+
     fun seekTo(ms: Long) { controller?.seekTo(ms) }
 
     /** 播放列表：跳到队列中第 [index] 首并播放 */

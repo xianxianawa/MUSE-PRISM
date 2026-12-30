@@ -68,6 +68,8 @@ class AppViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .collect { refreshPlatformLiked() }
         }
+        // 播放页「上一首 / 下一首」在懒解析窗口边缘、来源歌单同侧还有曲目时：从 plan 位置重新起播
+        playerController.setPlanJumpHandler { index -> playFromPlan(index) }
     }
 
     val themeMode: StateFlow<ThemeMode> = settings.themeMode
@@ -404,6 +406,15 @@ class AppViewModel @Inject constructor(
      *   这样整张歌单在面板里都可见、可点，同时不违背「点一首只预解析附近几首」的限流策略。
      */
     fun onQueuePlayAt(index: Int) {
+        playFromPlan(index)
+    }
+
+    /**
+     * 从来源歌单（plan）第 [index] 首起播：已解析的直接跳；未解析的按 key 反查元数据后 [OnlinePlaybackController.playProgressive]
+     * （只解析这一首即出声，其余继续懒解析；并继承补页回调，plan 不会退回已加载的那几页）。
+     * 播放列表面板点选与播放页「上/下一首」共用这条路径。
+     */
+    private fun playFromPlan(index: Int) {
         if (!playerController.hasPlan()) {
             playerController.playAt(index)
             return
@@ -449,7 +460,12 @@ class AppViewModel @Inject constructor(
                     val songs = keys.mapNotNull { k -> byKey[k]?.let { e -> songOf(e) } }
                     val target = songs.indexOfFirst { it.ref.key == key }
                     if (target >= 0) {
-                        onlinePlayback.playProgressive(songs, startIndex = target, resolvingKey = key)
+                        onlinePlayback.playProgressive(
+                            songs,
+                            startIndex = target,
+                            resolvingKey = key,
+                            loadRemaining = onlinePlayback.loadRemainingForPlan(),
+                        )
                     } else {
                         _queueMessage.value = "无法播放：歌曲信息缺失，请重新选择歌单"
                     }

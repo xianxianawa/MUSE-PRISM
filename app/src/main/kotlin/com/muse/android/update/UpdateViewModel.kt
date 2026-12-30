@@ -80,11 +80,18 @@ class UpdateViewModel @Inject constructor(
                 )
             }
             try {
-                val file = updater.download(info) { done, total ->
-                    _state.update { s -> s.copy(downloaded = done, total = if (total > 0) total else s.total) }
-                }
+                val file = updater.download(
+                    info,
+                    onProgress = { done, total ->
+                        _state.update { s -> s.copy(downloaded = done, total = if (total > 0) total else s.total) }
+                    },
+                    onSourceChanged = { attempt, total ->
+                        // 第 1 个源太慢 / 失败：告诉用户在自动换源，而不是让进度条莫名归零
+                        _state.update { it.copy(message = "下载源较慢，正在切换第 $attempt / $total 个下载源…") }
+                    },
+                )
                 _state.update {
-                    it.copy(downloading = false, downloaded = file.length(), apkPath = file.absolutePath, message = "下载完成，校验通过")
+                    it.copy(downloading = false, downloaded = file.length(), apkPath = file.absolutePath, message = "下载完成，校验通过（SHA-256 一致）")
                 }
             } catch (e: CancellationException) {
                 throw e
