@@ -444,3 +444,12 @@ QQ / 酷狗歌手页 · QQ / 酷狗歌曲详情（op 名错配）· QQ / 酷狗�
 | 标签 | topics: android / blue-archive / jetpack-compose / kotlin / media3 / music-player |
 | 本地 | `main` 追踪 `origin/main`；`master`（59 提交完整历史）仅本地保留作备份 |
 | 仍建议用户自查 | 作废测试凭据（`plugins/netease/.test-credentials.json` 等，已被 gitignore 不入库）；真机旧 debug 签名包需卸载后重装签名版；LGPL 依赖已通过公开仓库源码 + 独立 `.museplugin` 可替换形态满足要求 |
+
+### 15.5 发布后收尾（2026-12-30）
+
+| 项 | 结果 |
+|---|---|
+| 全量备份 | `MUSE-PRISM-全部备份-20261230.zip`（64.8 MB，SHA-256 `13B27E1E7EA9E7CC…`）三份：桌面、`OneDrive\文档\MUSE-PRISM-备份\`、`D:\MUSE-PRISM-备份\`；内容：签名证书 + 密码说明、APK + mapping + Release notes、git bundle（main + master 完整旧历史含旧截图）、文档许可、备份说明；三份哈希一致，zip 可读（14 条目） |
+| 测试凭据清理 | 删除工作区 `plugins/netease/.test-credentials.json`、`plugins/kugou/.test-credentials.json`（均为 gitignore 文件，未入库）；仍建议用户在平台侧退出测试设备登录 |
+| 真机切换签名 | 卸载旧 debug 签名版 → 安装 GitHub Release 的正式签名 APK（`firstInstallTime` 16:25:37；签名 `82421ad8…`，旧签名 `ff8a0453…`）；Android 16 启动正常，插件市场可加载；旧版已装插件与登录态随卸载清空，需重新安装插件、重新扫码登录 |
+| 手机权限 | 已通过 adb 授予 `READ_MEDIA_AUDIO` / `POST_NOTIFICATIONS` |
