@@ -1,0 +1,24 @@
+{
+  "id": "echo",
+  "version": "0.1.0",
+  "apiVersion": "1.0",
+  "requiresHost": ">=1.0",
+  "kind": "builtin-test",
+  "publisher": "MUSE",
+  "license": "MIT",
+  "entry": { "file": "plugin.js" },
+  "bundle": false,
+  "display": { "name": "Echo 测试插件", "detail": "验证插件加载与分发全链路", "order": 99 },
+  "capabilities": {
+    "search": true,
+    "detail": false,
+    "playback": false,
+    "lyrics": true,
+    "account": false,
+    "login": false
+  },
+  "credentials": {
+    "auth": { "anyOf": [{ "cookie": "MUSIC_U" }] },
+    "expiredCodes": [301, 401]
+  }
+}

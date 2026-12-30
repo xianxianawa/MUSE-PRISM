@@ -1,0 +1,70 @@
+{
+  "id": "kugou",
+  "version": "1.1.1",
+  "apiVersion": "1.0",
+  "requiresHost": ">=1.0",
+  "kind": "third-party",
+  "publisher": "MUSE",
+  "license": "MIT",
+  "entry": { "file": "plugin.js" },
+  "bundle": true,
+  "buildScript": "build.mjs",
+  "display": {
+    "name": "酷狗音乐",
+    "detail": "搜索 · 歌词 · 播放 · 发现 · 酷狗扫码登录",
+    "order": 3
+  },
+  "capabilities": {
+    "search": true,
+    "suggest": true,
+    "detail": true,
+    "playback": true,
+    "preview": false,
+    "officialPlayback": false,
+    "lyrics": true,
+    "lyricsTranslation": false,
+    "wordLyrics": false,
+    "account": true,
+    "login": true,
+    "discover": true,
+    "categories": true,
+    "userPlaylists": true,
+    "likedSongs": true,
+    "favoriteWrite": false,
+    "playlistWrite": false,
+    "audioQuality": true,
+    "diskCacheAllowed": false,
+    "alternativeSource": false
+  },
+  "credentials": {
+    "auth": { "anyOf": [{ "token": "kugou_token", "userid": "kugou_userid" }] },
+    "expiredCodes": [401]
+  },
+  "login": {
+    "required": false,
+    "methods": [
+      { "id": "qr", "type": "qr", "label": "酷狗扫码登录" }
+    ]
+  },
+  "quality": {
+    "default": "128",
+    "options": [
+      { "id": "128", "label": "标准 128k", "tier": "standard" },
+      { "id": "320", "label": "高品质 320k", "tier": "hq" },
+      { "id": "flac", "label": "SQ 无损", "tier": "lossless" },
+      { "id": "high", "label": "Hi-Res", "tier": "hires" }
+    ]
+  },
+  "media": {
+    "hosts": ["kugou.com", "*.kugou.com", "kgimg.com", "*.kgimg.com", "kugou.net", "*.kugou.net"]
+  },
+  "upstream": [
+    { "package": "KuGouMusicApi", "version": "1.6.3", "license": "MIT", "url": "https://github.com/MakcRe/KuGouMusicApi" },
+    { "package": "axios", "version": "1.x", "license": "MIT" },
+    { "package": "crypto-js", "version": "4.x", "license": "MIT" },
+    { "package": "big-integer", "version": "1.x", "license": "Unlicense" },
+    { "package": "node-forge", "version": "1.x", "license": "BSD-3-Clause OR GPL-2.0", "note": "本项目按 BSD-3-Clause 使用" },
+    { "package": "pako", "version": "2.x", "license": "MIT AND Zlib" },
+    { "package": "qrcode", "version": "1.x", "license": "MIT" }
+  ]
+}

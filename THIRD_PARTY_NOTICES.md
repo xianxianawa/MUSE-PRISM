@@ -1,0 +1,148 @@
+# Third-Party Notices
+
+MUSE·PRISM 包含以下第三方组件。版权归各自作者所有，按其原始许可证使用。本文件按许可证类型分组列出；完整许可证文本见各组件上游仓库。
+
+> 本文件由 `docs/MUSE_THIRD_PARTY_AUDIT.md` 驱动。修改依赖时请同步更新两处。
+
+---
+
+## Apache License 2.0
+
+以下组件按 Apache License 2.0 提供。许可证全文：https://www.apache.org/licenses/LICENSE-2.0
+
+APK 的 `META-INF/` 内保留了各 AndroidX 组件的 `LICENSE.txt`。
+
+- **AndroidX Jetpack**（Android Open Source Project）
+  - `androidx.compose.*` 1.7.2（ui / foundation / animation / material3 1.3.0 / material-icons）
+  - `androidx.lifecycle.*` 2.8.6、`androidx.navigation.*` 2.8.1、`androidx.activity.*` 1.9.2
+  - `androidx.room.*` 2.7.2、`androidx.datastore.*` 1.1.1、`androidx.core.*` 1.13.1
+  - `androidx.media3.*` 1.4.1（exoplayer / session / common）
+  - `androidx.security.crypto` 1.1.0-alpha06、`androidx.hilt.navigation.compose` 1.2.0
+  - 其他 AndroidX 传递依赖（appcompat / fragment / customview / profileinstaller / sqlite / startup / tracing / vectordrawable / exifinterface / emoji2 / interpolator / loader / media / savedstate / viewpager / graphics-path / autofill / arch.core / annotation）
+- **Dagger / Hilt** 2.51.1 — Google LLC
+- **Kotlin Standard Library** 2.0.21、**kotlinx.coroutines** 1.8.1、**kotlinx.serialization** 1.7.3 — JetBrains s.r.o.
+- **OkHttp** 4.12.0、**Retrofit** 2.11.0 — Square, Inc.
+- **Coil** 2.7.0 — Coil Contributors
+
+---
+
+## MIT License
+
+以下组件按 MIT License 提供。许可证全文：https://opensource.org/licenses/MIT
+
+```
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### 网易云音乐插件 `netease`（2.0.0）
+
+- **@neteasecloudmusicapienhanced/api** 4.41.1 — NeteaseCloudMusicApiEnhanced（原作者 Binaryify）。`plugin.cjs` 内保留各 MIT notice。
+- **axios** 1.23.0 — Matt Zabriskie
+
+### QQ 音乐插件 `qqmusic`（1.1.0）
+
+- **@yakult-green-tea/qq-music-api** 3.4.0 — Rain120 / yakult-green-tea（原作者 jsososo）
+- **axios** 1.23.0、**ws** 7.5.x、**zod** — MIT
+
+### 酷狗音乐插件 `kugou`（1.1.1）
+
+- **KuGouMusicApi** 1.6.3 — Copyright (c) 2023 MakcRe。源码内嵌于 `plugins/kugou/upstream/`，`LICENSE` 随附。
+- **axios** 1.23.0、**crypto-js** 4.2.0（Jeff Mott）、**qrcode** 1.5.4（Ryan Day）— MIT
+- **pako** 2.2.0 — Copyright (c) 2014-2017 Vitaly Puzrin, Andrey Tupitsin. **MIT AND Zlib**（双重许可）
+- **big-integer** 1.6.52 — Peter Olson. **Unlicense**（公共领域）
+- **node-forge** 1.5.0 — Digital Bazaar, Inc. **BSD-3-Clause OR GPL-2.0**，本项目按 BSD-3-Clause 使用：
+
+  ```
+  Copyright (c) 2010 Digital Bazaar, Inc.  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright notice, this list of conditions
+     and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright notice, this list of
+     conditions and the following disclaimer in the documentation and/or other materials provided
+     with the distribution.
+  3. Neither the name of Digital Bazaar, Inc. nor the names of its contributors may be used to
+     endorse or promote products derived from this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+  IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+  FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+  CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+  WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY
+  WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  ```
+
+### 设计参考（未引入运行时代码）
+
+- **ba-frontend-style** v3.4.0 — Tommhy0。蔚蓝档案风格设计规范，按规范用 Jetpack Compose 重新实现。
+- **bluearchive-logo** — nulla2011。「MUSE」光环标题生成器算法，离线导出 PNG。
+
+---
+
+## LGPL-3.0-only
+
+### 网易云音乐插件 `netease`：「替代音源」功能
+
+- **@unblockneteasemusic/server** 0.28.0 — UnblockNeteaseMusic Contributors
+- 经 `@neteasecloudmusicapienhanced/unblockmusic-utils` 0.4.6 传递引入，由 `@neteasecloudmusicapienhanced/api` 4.41.1 内置
+
+**LGPL-3.0 合规说明**：
+- 本组件作为**独立的 `.museplugin` 文件**分发，不是 APK 的一部分；用户可在不修改 APK 的情况下替换或移除该插件
+- 插件完整源码、`pnpm-lock.yaml` 与 `build.mjs` 均在本仓库 `plugins/netease/`，任何人可执行 `pnpm install && node scripts/build-plugin.mjs plugins/netease` 重新打包，以满足 LGPL 对「允许重新链接修改后版本」的要求
+- `plugin.cjs` 内保留了 LGPL banner 与版权声明
+- 许可证全文：https://www.gnu.org/licenses/lgpl-3.0.html
+
+---
+
+## Node.js License（BSD-2-Clause + MIT 聚合）
+
+- **Node.js** 18.20.4，以 nodejs-mobile 预编译 `libnode.so` 形式内嵌 — Node.js Contributors
+
+  ```
+  Copyright Node.js contributors. All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright notice, this list of conditions
+     and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright notice, this list of
+     conditions and the following disclaimer in the documentation and/or other materials provided
+     with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+  IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+  FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+  CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+  WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY
+  WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  ```
+
+  Node.js 还包含若干第三方组件（V8、libuv、OpenSSL、zlib、c-ares 等），完整清单见 Node.js 发行版 `LICENSE` 文件：https://github.com/nodejs/node/blob/v18.20.4/LICENSE
+
+---
+
+## 不随本仓库分发的第三方组件
+
+- **Rhine 插件市场的插件**（哔哩哔哩音乐、波点音乐等）：由各作者维护，运行时从市场下载安装，许可证以插件 `manifest.json` 的 `license` 字段为准。
+- **各音乐平台**（网易云音乐、QQ 音乐、酷狗音乐、塞壬唱片）：MUSE 通过其公开或非官方接口访问，不含平台方代码。各平台名称与商标归其所有者。
+- **Blue Archive**：蔚蓝档案风格视觉的灵感来源，商标与版权归 Nexon Games / Nat Games。MUSE 为个人学习项目，与其无关联。

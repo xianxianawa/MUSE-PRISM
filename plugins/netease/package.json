@@ -1,0 +1,17 @@
+{
+  "name": "muse-plugin-netease",
+  "version": "2.0.0",
+  "private": true,
+  "description": "MUSE 网易云音乐插件（NeteaseCloudMusicApiEnhanced 4.41.1 + UnblockNeteaseMusic）",
+  "license": "MIT",
+  "dependencies": {
+    "@neteasecloudmusicapienhanced/api": "4.41.1",
+    "axios": "^1.20.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  },
+  "muse": {
+    "note": "4.41.1 是最后一个支持 Node >=12 的版本；4.42.0 要求 Node >=22，与 libnode 18 不兼容。升级前先核实 engines。"
+  }
+}

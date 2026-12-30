@@ -1,0 +1,10 @@
+{
+  "name": "muse-plugin-qqmusic",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": {
+    "@yakult-green-tea/qq-music-api": "3.4.0",
+    "esbuild": "^0.25.0"
+  }
+}

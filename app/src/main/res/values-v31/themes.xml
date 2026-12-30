@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ 系统开屏：只保留浅蓝底（#EAF4FB），图标设为透明 —— 不再出现独立的静态「M」开屏页，
+         冷启动第一帧直接由 Compose 开屏动画接管（同色底无缝衔接：三角碎片 → MUSE 徽标 → 压扁退场） -->
+    <style name="Theme.MUSE" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/muse_bg_base</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowSplashScreenBackground">@color/muse_bg_base</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon_empty</item>
+    </style>
+</resources>

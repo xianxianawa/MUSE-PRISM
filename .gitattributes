@@ -1,0 +1,33 @@
+# 仓库统一 LF（docs/MUSE_RELEASE_AUDIT.md 阶段五）。
+# 贡献者机器上 core.autocrlf 可能是 true，这里显式声明，避免 Windows 下 checkout / commit 把文本改成 CRLF。
+
+* text=auto eol=lf
+
+# Windows 批处理必须是 CRLF，否则 cmd.exe 解析 gradlew.bat 可能出错
+*.bat text eol=crlf
+
+# 二进制：不做换行转换，也不参与 diff
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.jar binary
+*.aar binary
+*.zip binary
+*.museplugin binary
+*.keystore binary
+*.jks binary
+*.ttf binary
+*.otf binary
+*.mp3 binary
+*.flac binary
+*.ogg binary
+*.m4a binary
+*.wav binary
+
+# 锁文件与产物：机器生成，不参与合并
+*.lock -diff
+pnpm-lock.yaml -diff linguist-generated=true
+plugins/*/sbom.cdx.json linguist-generated=true

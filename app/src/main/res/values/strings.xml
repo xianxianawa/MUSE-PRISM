@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MUSE</string>
+    <string name="brand_tagline">Your Music. Your Space.</string>
+    <string name="player_name">PRISM</string>
+    <string name="player_name_zh">棱镜</string>
+    <string name="playback_channel">播放</string>
+    <string name="playback_channel_desc">音乐播放控制</string>
+    <string name="tab_discover">发现</string>
+    <string name="tab_library">曲库</string>
+    <string name="tab_search">搜索</string>
+    <string name="pref_appearance">外观</string>
+    <string name="theme_follow_system">跟随系统</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_light">浅色</string>
+    <string name="pref_reduce_motion">减少动效</string>
+    <string name="provider_unavailable">音源暂不可用</string>
+    <string name="provider_alternative">替代音源</string>
+</resources>

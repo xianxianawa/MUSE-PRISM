@@ -1,0 +1,58 @@
+{
+  "id": "msr",
+  "version": "1.0.0",
+  "apiVersion": "1.0",
+  "requiresHost": ">=1.0",
+  "kind": "official",
+  "publisher": "MUSE",
+  "license": "MIT",
+  "entry": { "file": "plugin.js" },
+  "bundle": false,
+  "display": {
+    "name": "塞壬唱片",
+    "detail": "鹰角官方 · 搜索 · 歌词 · WAV 无损播放 · 专辑",
+    "order": 4
+  },
+  "capabilities": {
+    "search": true,
+    "suggest": true,
+    "detail": true,
+    "playback": true,
+    "preview": false,
+    "officialPlayback": true,
+    "lyrics": true,
+    "lyricsTranslation": false,
+    "wordLyrics": false,
+    "account": false,
+    "login": false,
+    "discover": true,
+    "categories": false,
+    "userPlaylists": false,
+    "likedSongs": false,
+    "favoriteWrite": false,
+    "playlistWrite": false,
+    "audioQuality": false,
+    "diskCacheAllowed": false,
+    "alternativeSource": false
+  },
+  "credentials": {
+    "auth": { "anyOf": [] },
+    "expiredCodes": []
+  },
+  "login": {
+    "required": false,
+    "methods": []
+  },
+  "quality": {
+    "default": "wav",
+    "options": [
+      { "id": "wav", "label": "WAV 无损（官方直链）", "tier": "lossless" }
+    ]
+  },
+  "media": {
+    "hosts": ["hycdn.cn", "*.hycdn.cn", "hypergryph.com", "*.hypergryph.com"]
+  },
+  "upstream": [
+    { "package": "Monster Siren public API", "version": "2026-12", "license": "Proprietary (public, unauthenticated)", "url": "https://monster-siren.hypergryph.com" }
+  ]
+}

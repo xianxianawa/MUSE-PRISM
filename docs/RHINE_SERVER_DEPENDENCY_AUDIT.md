@@ -1,0 +1,44 @@
+# Rhine 服务器与客户端依赖审计
+
+> 目的：回答规范 5.3 节的 9 个问题。区分"Rhine 自身服务"、"第三方平台 API"、"插件提供的远程接口"、"本地数据库/缓存"、"官方客户端控制"、"其他公共服务"。
+> 原则：不凭 APP 有网络请求就认定它有自建服务器；不把第三方 API、插件服务器和项目自身服务器混为一谈。
+
+## 1. 依赖分类表
+
+| 依赖项 | 类别 | 证据 | 说明 |
+| --- | --- | --- | --- |
+| 塞壬唱片（Monster Siren） | **第三方官方 API** | README：`siren` 由 core 内置；"塞壬唱片官方曲库" | 鹰角官方公开内容，合法 |
+| Apple Music（iOS App Store 版） | **第三方官方 SDK** | ARCHITECTURE.md：`appstore` 渠道注册原生 MusicKit 来源 | 官方 MusicKit，需订阅 |
+| 本地音乐 | **本地** | `local` 由 core 内置 | 完全离线 |
+| 网易云 / QQ / 酷狗 / 波点 | **插件 → 非官方逆向 API** | Plugin Market README 列出上游项目 | 插件直连第三方，**不经过 Rhine 服务器** |
+| `@unblockneteasemusic/server` | **插件依赖 → 第三方公共解析服务** | 网易云插件"可选替代音源匹配依赖" | 解除灰色歌曲限制，**合规风险** |
+| 插件市场索引 | **GitHub Release + 镜像 + `plugin.mikequ.top`** | 插件系统.md §3 | `plugin.mikequ.top` 是维护者个人域名，**属于 Rhine 自身提供的唯一在线服务**，但只分发插件包，不中转音乐 |
+| 应用内更新检查 | **GitHub Release** | README：`RHINE_ENABLE_UPDATER` | 直连 GitHub |
+| Sentry 遥测 | **第三方公共服务** | README §配置 Sentry；`RHINE_ENABLE_SENTRY` | 崩溃/性能上报，可关闭 |
+| iOS 外部歌单导入解析 | **第三方公共解析服务** | README：`playlistout-api.lengxiqwq.com` | 仅 iOS App Store 版"导入外部歌单"功能 |
+| 歌词格式解析 | **本地代码** | `MusicBridge/lyrics-format.cjs`，MPL-2.0 | LyricsKit 改编，本地执行 |
+| 缓存 | **本地 SQLite** | v1.3.25 起 | 本地 |
+| 凭据 | **本地系统安全存储** | 钥匙串 / DPAPI / 0600 文件 | 本地 |
+| 账号体系 | **无自建** | README："登录为可选功能。应用不读取浏览器或官方客户端的登录信息" | 登录对象是各音乐平台，不是 Rhine |
+| 桌面宠物 | **独立项目** | `arknights-desktop-pet` | 可选外挂，不在本项目内 |
+
+## 2. 九个问题的回答
+
+| # | 问题 | 回答 |
+| --- | --- | --- |
+| 1 | Rhine 是否必须依赖自有服务器才能运行？ | **否**。本地音乐 + 塞壬唱片 + 插件全部直连第三方。唯一自有在线服务是插件市场分发（`plugin.mikequ.top`），且可通过 `RHINE_PLUGIN_MARKETPLACE_URL` 覆盖或离线导入。 |
+| 2 | 登录和账号认证由谁提供？ | **各音乐平台自己**。Rhine 没有账号体系，凭据由宿主安全存储后注入插件请求。 |
+| 3 | 搜索请求发送到哪里？ | **已安装插件声明的 API 域名**（README §数据与隐私）。塞壬→鹰角官方；网易云→逆向 API 公共实例或自建；Apple Music→Apple。 |
+| 4 | 歌词和封面从哪里获取？ | 本地：同名 `.lrc` > 内嵌歌词 > 目录 `cover/folder/front` 图 > 内嵌封面。在线：各插件 `lyrics` operation；封面 URL 由插件返回，宿主按 `media.coverHosts` 访问。缺少时"复用跨平台录音匹配补充"。 |
+| 5 | 播放音频由谁提供？ | 本地文件；塞壬 CDN；Apple Music（MusicKit）；第三方插件返回的 `PlaybackSource.url`（**来源是逆向 API 给的 CDN 地址**）。**Rhine 不做音频中转**（README："本项目不提供音乐下载"）。 |
+| 6 | 插件是否直接连接第三方服务？ | **是**。插件在 Node Worker 内直接发 HTTP 请求到上游，宿主只做凭据注入和响应剥离。 |
+| 7 | 哪些功能完全可以本地实现？ | 本地音乐导入/索引/播放/歌词/封面；LRC/增强 LRC 解析；罗马音/假名/注音；播放队列；缓存；资料库浏览；歌词校准；定时停止；播放过渡分析。 |
+| 8 | 哪些功能必须联网？ | 所有第三方平台的搜索/详情/歌词/播放/登录/收藏；插件市场；更新检查；Sentry。 |
+| 9 | 哪些功能需要自建服务端才能实现？ | **按 Rhine 当前架构，无**。但若 MUSE 想接入网易云/QQ 而不依赖公共逆向 API 实例，就需要自建 API 代理 —— **MUSE 规范第十三章明确不搭建后端，因此这类接入应归入 D 类暂不支持**。 |
+
+## 3. 对 MUSE 的结论
+
+1. **MUSE 不需要自有服务器**，与规范第十三章一致。Local + 开放授权音源（如 Jamendo）+ 官方 SDK（如有）全部可直连。
+2. Rhine 的"无自建服务器"是建立在**直连非官方逆向 API** 基础上的。MUSE 若坚持合规（规范第十四章），则网易云/QQ/酷狗在"不建后端 + 不逆向"的双重约束下**没有可行接入路径**，应如实标为 D 类。
+3. Sentry 遥测：Rhine 默认开启（发行构建配置 DSN 后）。MUSE 作为个人项目**建议不接入**。
+4. 插件市场：Rhine 依赖 GitHub Release + 个人域名镜像。MUSE 第一版无插件，不涉及。

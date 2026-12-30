@@ -1,0 +1,57 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 本地 SDK 路径（每台机器不同，不入库）
+local.properties
+
+# 签名文件（密钥库与口令，绝不入库）
+*.keystore
+*.jks
+*.p12
+keystore.properties
+
+# 环境变量与密钥
+.env
+.env.*
+google-services.json
+
+# 构建产物
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.log
+captures/
+.cxx/
+
+# Node 运行时（约 60MB/ABI，由 scripts/fetch-nodejs-mobile.ps1 下载）
+app/src/main/jniLibs/*/libnode.so
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 构建日志（本地）
+.build-logs/
+
+# 插件打包中间产物
+build-plugins/
+plugins/*/.build/
+
+# Node 依赖（所有插件及仓库根目录）
+node_modules/
+
+# 测试凭据与本地暂存插件配置（任意层级，绝不入库）
+**/.test-credentials.json
+**/.staging-plugin.json
+
+# 本地市场构建产物（scripts/build-market.mjs 生成；默认市场是 Rhine 插件市场）
+market/

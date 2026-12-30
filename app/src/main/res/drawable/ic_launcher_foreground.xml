@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  蔚蓝档案风格 MUSE 图标（原创几何绘制）：
+  白色斜切卡 + 青蓝斜边 + 浅蓝三角足 + 黄色强调线 + 藏青 M + 蓝色光环弧。
+  画布 108dp，安全区中心 66dp。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 白色斜切卡 -->
+    <path
+        android:pathData="M36,34 L84,34 L76,84 L28,84 Z"
+        android:fillColor="#FFFFFF" />
+
+    <!-- 卡左侧青蓝斜边 -->
+    <path
+        android:pathData="M36,34 L41,34 L33,84 L28,84 Z"
+        android:fillColor="#72DAFF" />
+
+    <!-- 左下浅蓝三角足 -->
+    <path
+        android:pathData="M28,84 L44,84 L28,70 Z"
+        android:fillColor="#A8E9FC" />
+
+    <!-- 黄色强调线 -->
+    <path
+        android:pathData="M41,71 L71,71"
+        android:strokeColor="#FFD340"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+
+    <!-- 藏青 M -->
+    <path
+        android:pathData="M44,64 L44,43 L55,57 L66,43 L66,64"
+        android:fillColor="#00000000"
+        android:strokeColor="#2D4C72"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- 蓝色光环弧 -->
+    <path
+        android:pathData="M42,29 C50,17 72,16 83,27"
+        android:fillColor="#00000000"
+        android:strokeColor="#128AFA"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+</vector>

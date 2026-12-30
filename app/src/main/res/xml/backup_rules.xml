@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  不随 Android 自动备份 / adb backup 导出的文件：
+  - 凭据保险箱（muse_credentials）：EncryptedSharedPreferences 密钥绑定设备 Keystore，跨设备无法解密，
+    且规范要求登录凭据不离开本机。
+  - 插件 state 目录（files/plugins/*/state/）：第三方音源库自己写的会话文件，部分是明文
+    （如 QQ 音乐 auth-sessions.json），不进备份。
+  - 播放会话快照（muse_playback_session）：含最近播放的曲目 key 列表，属于用户偏好，换设备不需要。
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="muse_credentials.xml" />
+    <exclude domain="sharedpref" path="muse_playback_session.xml" />
+    <exclude domain="file" path="plugins" />
+</full-backup-content>

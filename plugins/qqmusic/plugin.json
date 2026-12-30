@@ -1,0 +1,66 @@
+{
+  "id": "qqmusic",
+  "version": "1.1.0",
+  "apiVersion": "1.0",
+  "requiresHost": ">=1.0",
+  "kind": "third-party",
+  "publisher": "MUSE",
+  "license": "MIT",
+  "entry": { "file": "plugin.js" },
+  "bundle": true,
+  "buildScript": "build.mjs",
+  "display": {
+    "name": "QQ 音乐",
+    "detail": "搜索 · 歌词 · 播放 · 发现 · QQ 扫码登录",
+    "order": 2
+  },
+  "capabilities": {
+    "search": true,
+    "suggest": true,
+    "detail": true,
+    "playback": true,
+    "preview": false,
+    "officialPlayback": false,
+    "lyrics": true,
+    "lyricsTranslation": true,
+    "wordLyrics": false,
+    "account": true,
+    "login": true,
+    "discover": true,
+    "categories": true,
+    "userPlaylists": true,
+    "likedSongs": true,
+    "favoriteWrite": false,
+    "playlistWrite": false,
+    "audioQuality": true,
+    "diskCacheAllowed": false,
+    "alternativeSource": false
+  },
+  "credentials": {
+    "auth": { "anyOf": [{ "token": "qqmusic_session" }] },
+    "expiredCodes": [401]
+  },
+  "login": {
+    "required": false,
+    "methods": [
+      { "id": "qr", "type": "qr", "label": "QQ 扫码登录" }
+    ]
+  },
+  "quality": {
+    "default": "128",
+    "options": [
+      { "id": "128", "label": "标准 128k", "tier": "standard" },
+      { "id": "320", "label": "高品质 320k", "tier": "hq" },
+      { "id": "flac", "label": "SQ 无损", "tier": "lossless" },
+      { "id": "hires", "label": "Hi-Res", "tier": "hires" }
+    ]
+  },
+  "media": {
+    "hosts": ["qq.com", "*.qq.com", "qqmusic.qq.com", "*.qqmusic.qq.com", "gtimg.cn", "*.gtimg.cn"]
+  },
+  "upstream": [
+    { "package": "@yakult-green-tea/qq-music-api", "version": "3.4.0", "license": "MIT" },
+    { "package": "ws", "version": "7.5.x", "license": "MIT" },
+    { "package": "axios", "version": "1.23.x", "license": "MIT" }
+  ]
+}

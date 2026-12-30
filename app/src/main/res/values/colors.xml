@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 蔚蓝档案风格：浅蓝底 + 藏青文字（启动窗口用） -->
+    <color name="muse_bg_base">#EAF4FB</color>
+    <color name="muse_text_primary">#2D4664</color>
+    <!-- 自适应图标背景 -->
+    <color name="ic_launcher_background">#72DAFF</color>
+</resources>

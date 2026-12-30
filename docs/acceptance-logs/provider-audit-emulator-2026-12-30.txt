@@ -1,0 +1,138 @@
+[netease] 网易云音乐  PASS 19 / FAIL 1 / UNSUPPORTED 0  4902ms
+  ✓ 1 搜索歌曲  713ms  5 首
+  ✓ 1 搜索专辑  365ms  3 张
+  ✓ 1 搜索歌手  302ms  3 位
+  ✓ 1 搜索歌单  378ms  3 个
+  ✓ 2 歌曲详情 getSong  32ms  想你就写信 (Live)
+  ✓ 3 专辑详情 getAlbum  278ms  Partners 拍档
+  ✓ 3 专辑曲目 getAlbumSongs  39ms  3 首
+  ✓ 3 歌手详情 getArtist  284ms  周杰伦
+  ✓ 3 歌手歌曲 getArtistSongs  55ms  3 首
+  ✓ 3 歌手专辑 getArtistAlbums  259ms  3 张
+  ✓ 4 歌单详情 getPlaylist  568ms  周杰伦-Jay 『网易云精选』
+  ✓ 4 歌单曲目 getPlaylistSongs  41ms  3 首
+  ✓ 5 推荐 discover  38ms  7 个分区
+  ✓ 5 推荐分页 discoverPage  195ms  3 条
+  ✗ 6 收藏列表 likedSongs  169ms  AuthExpired: 请登录网易云
+  ✓ 7 取消收藏 likeSong(false)  235ms  ok
+  ✓ 8 播放资源 resolvePlayback  462ms  https://m702.music.126.net/20261230104004/c28f03ebb70cb3d828c0d97d5a89
+  ✓ 9 歌词 getLyrics  325ms  33 行
+  ✓ 10 登录态 currentAccount  164ms  未登录
+  ✓ 10 登录方式 loginMethods  0ms  扫码登录, 手机号登录
+
+[qqmusic] QQ 音乐  PASS 15 / FAIL 4 / UNSUPPORTED 1  3992ms
+  ✓ 1 搜索歌曲  409ms  5 首
+  ✓ 1 搜索专辑  243ms  3 张
+  ✓ 1 搜索歌手  184ms  3 位
+  ✓ 1 搜索歌单  287ms  3 个
+  ✓ 2 歌曲详情 getSong  441ms  摇滚圣徒
+  ✓ 3 专辑详情 getAlbum  323ms  摇滚圣徒
+  ✓ 3 专辑曲目 getAlbumSongs  317ms  1 首
+  ✓ 3 歌手详情 getArtist  94ms  周杰伦
+  ✓ 3 歌手歌曲 getArtistSongs  95ms  3 首
+  ✓ 3 歌手专辑 getArtistAlbums  148ms  3 张
+  ✗ 4 歌单详情 getPlaylist  371ms  Upstream: 读取歌单失败（500）
+  ✗ 4 歌单曲目 getPlaylistSongs  327ms  Upstream: 读取歌单失败（500）
+  ✓ 5 推荐 discover  7ms  4 个分区
+  ✓ 5 推荐分页 discoverPage  190ms  3 条
+  ✗ 6 收藏列表 likedSongs  9ms  AuthExpired: 请先登录 QQ 音乐
+  — 7 取消收藏 likeSong(false)  10ms  不支持的操作: QQ 音乐插件不支持: likeSong
+  ✗ 8 播放资源 resolvePlayback  143ms  AuthExpired: 这首歌需要登录 QQ 音乐后播放
+  ✓ 9 歌词 getLyrics  386ms  121 行
+  ✓ 10 登录态 currentAccount  8ms  未登录
+  ✓ 10 登录方式 loginMethods  0ms  QQ 扫码登录
+
+[qq] QQ 音乐  PASS 15 / FAIL 5 / UNSUPPORTED 0  4630ms
+  ✓ 1 搜索歌曲  320ms  5 首
+  ✓ 1 搜索专辑  311ms  3 张
+  ✓ 1 搜索歌手  184ms  3 位
+  ✓ 1 搜索歌单  327ms  3 个
+  ✓ 2 歌曲详情 getSong  42ms  摇滚圣徒
+  ✓ 3 专辑详情 getAlbum  431ms  摇滚圣徒
+  ✓ 3 专辑曲目 getAlbumSongs  31ms  1 首
+  ✓ 3 歌手详情 getArtist  453ms  周杰伦
+  ✓ 3 歌手歌曲 getArtistSongs  55ms  3 首
+  ✓ 3 歌手专辑 getArtistAlbums  159ms  3 张
+  ✗ 4 歌单详情 getPlaylist  411ms  Upstream: QQ 音乐返回 500：QQ 音乐暂不可用，请稍后重试
+  ✗ 4 歌单曲目 getPlaylistSongs  429ms  Upstream: QQ 音乐返回 500：QQ 音乐暂不可用，请稍后重试
+  ✓ 5 推荐 discover  36ms  7 个分区
+  ✓ 5 推荐分页 discoverPage  295ms  3 条
+  ✗ 6 收藏列表 likedSongs  41ms  AuthExpired: QQ 音乐返回 401：QQ 登录已失效，请重新登录
+  ✗ 7 取消收藏 likeSong(false)  49ms  AuthExpired: QQ 音乐返回 401：QQ 登录已失效，请重新登录
+  ✗ 8 播放资源 resolvePlayback  627ms  Upstream: QQ 当前未登录，请用 QQ 或微信扫码登录后重试
+  ✓ 9 歌词 getLyrics  389ms  115 行
+  ✓ 10 登录态 currentAccount  39ms  未登录
+  ✓ 10 登录方式 loginMethods  1ms  手机 QQ 扫码, 微信扫码
+
+[kugou] 酷狗音乐  PASS 17 / FAIL 2 / UNSUPPORTED 1  3609ms
+  ✓ 1 搜索歌曲  345ms  5 首
+  ✓ 1 搜索专辑  197ms  3 张
+  ✓ 1 搜索歌手  237ms  3 位
+  ✓ 1 搜索歌单  177ms  3 个
+  ✓ 2 歌曲详情 getSong  12ms  摇滚圣徒
+  ✓ 3 专辑详情 getAlbum  463ms  摇滚圣徒
+  ✓ 3 专辑曲目 getAlbumSongs  188ms  1 首
+  ✓ 3 歌手详情 getArtist  209ms  周杰伦
+  ✓ 3 歌手歌曲 getArtistSongs  259ms  3 首
+  ✓ 3 歌手专辑 getArtistAlbums  234ms  3 张
+  ✓ 4 歌单详情 getPlaylist  201ms  周杰伦必听热歌｜播放属于我们的青春记忆
+  ✓ 4 歌单曲目 getPlaylistSongs  230ms  3 首
+  ✓ 5 推荐 discover  14ms  4 个分区
+  ✓ 5 推荐分页 discoverPage  283ms  8 条
+  ✗ 6 收藏列表 likedSongs  19ms  AuthExpired: 请先登录酷狗音乐
+  — 7 取消收藏 likeSong(false)  10ms  不支持的操作: 酷狗插件不支持: likeSong
+  ✗ 8 播放资源 resolvePlayback  158ms  AuthExpired: 这首歌需要登录酷狗音乐后播放
+  ✓ 9 歌词 getLyrics  364ms  121 行
+  ✓ 10 登录态 currentAccount  9ms  未登录
+  ✓ 10 登录方式 loginMethods  0ms  酷狗扫码登录
+
+[msr] 塞壬唱片  PASS 8 / FAIL 0 / UNSUPPORTED 1  321ms
+  ✓ 1 搜索歌曲  282ms  0 首
+  ✓ 1 搜索专辑  5ms  0 张
+  ✓ 1 搜索歌手  5ms  0 位
+  ✓ 1 搜索歌单  3ms  0 个
+  ✓ 5 推荐 discover  7ms  2 个分区
+  ✓ 5 推荐分页 discoverPage  10ms  3 条
+  — 6 收藏列表 likedSongs  5ms  不支持的操作: 塞壬唱片插件不支持: likedSongs
+  ✓ 10 登录态 currentAccount  4ms  未登录
+  ✓ 10 登录方式 loginMethods  0ms  无
+
+[bilibili] 哔哩哔哩音乐  PASS 14 / FAIL 1 / UNSUPPORTED 1  19172ms
+  ✓ 1 搜索歌曲  418ms  5 首
+  ✓ 1 搜索专辑  32ms  0 张
+  ✓ 1 搜索歌手  244ms  3 位
+  ✓ 1 搜索歌单  28ms  0 个
+  ✓ 2 歌曲详情 getSong  44ms  【4K Hi-Res】周杰伦无损音质动态歌词合集
+  ✓ 3 歌手详情 getArtist  29ms  周杰伦歌迷會
+  ✓ 3 歌手歌曲 getArtistSongs  11009ms  0 首
+  — 3 歌手专辑 getArtistAlbums  27ms  不支持的操作: 暂不支持的操作：artistAlbums
+  ✓ 5 推荐 discover  35ms  4 个分区
+  ✓ 5 推荐分页 discoverPage  2992ms  3 条
+  ✓ 6 收藏列表 likedSongs  54ms  0 首
+  ✗ 7 取消收藏 likeSong(false)  35ms  AuthExpired: 请先扫码登录 B 站后再收藏
+  ✓ 8 播放资源 resolvePlayback  519ms  http://127.0.0.1:43757/stream/428463c44f99f7b05274bf11b651595e/11026ef
+  ✓ 9 歌词 getLyrics  3673ms  0 行
+  ✓ 10 登录态 currentAccount  33ms  未登录
+  ✓ 10 登录方式 loginMethods  0ms  哔哩哔哩 App 扫码
+
+[bodian] 波点音乐  PASS 18 / FAIL 2 / UNSUPPORTED 0  2920ms
+  ✓ 1 搜索歌曲  236ms  5 首
+  ✓ 1 搜索专辑  161ms  3 张
+  ✓ 1 搜索歌手  90ms  3 位
+  ✓ 1 搜索歌单  226ms  3 个
+  ✓ 2 歌曲详情 getSong  27ms  摇滚圣徒
+  ✓ 3 专辑详情 getAlbum  258ms  摇滚圣徒
+  ✓ 3 专辑曲目 getAlbumSongs  40ms  1 首
+  ✓ 3 歌手详情 getArtist  236ms  周杰伦
+  ✓ 3 歌手歌曲 getArtistSongs  31ms  3 首
+  ✓ 3 歌手专辑 getArtistAlbums  165ms  3 张
+  ✓ 4 歌单详情 getPlaylist  528ms  终于等到周杰伦，说好不哭你今天哭了吗？
+  ✓ 4 歌单曲目 getPlaylistSongs  30ms  3 首
+  ✓ 5 推荐 discover  29ms  5 个分区
+  ✓ 5 推荐分页 discoverPage  379ms  3 条
+  ✓ 6 收藏列表 likedSongs  34ms  0 首
+  ✗ 7 取消收藏 likeSong(false)  37ms  AuthExpired: 请先登录波点音乐
+  ✗ 8 播放资源 resolvePlayback  91ms  Upstream: 这首歌需要登录或开通会员，可改用试听
+  ✓ 9 歌词 getLyrics  293ms  115 行
+  ✓ 10 登录态 currentAccount  29ms  未登录
+  ✓ 10 登录方式 loginMethods  0ms  扫码登录
