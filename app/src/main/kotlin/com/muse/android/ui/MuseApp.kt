@@ -116,12 +116,19 @@ fun MuseApp(
           val playingProviderName = platforms.firstOrNull { it.id == playerState.providerId }?.name
           val favorites by viewModel.favorites.collectAsStateWithLifecycle()
           val favoriteMessage by viewModel.favoriteMessage.collectAsStateWithLifecycle()
+          val queueMessage by viewModel.queueMessage.collectAsStateWithLifecycle()
           val context = androidx.compose.ui.platform.LocalContext.current
           // 红心收藏结果用 Toast 提示（播放页没有全局 Snackbar）
           LaunchedEffect(favoriteMessage) {
               favoriteMessage?.let {
                   android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
                   viewModel.clearFavoriteMessage()
+              }
+          }
+          LaunchedEffect(queueMessage) {
+              queueMessage?.let {
+                  android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
+                  viewModel.clearQueueMessage()
               }
           }
 
@@ -219,6 +226,8 @@ fun MuseApp(
                           favoriteAvailable = playerState.currentKey != null,
                           isFavorite = favorites.any { it.key == playerState.currentKey },
                           onToggleFavorite = viewModel::toggleFavorite,
+                          onPlayAt = playerController::playAt,
+                          onRemoveFromQueue = playerController::removeQueueItem,
                       )
                 }
                 composable(Routes.MENU) { entry ->
@@ -235,10 +244,14 @@ fun MuseApp(
                     SearchScreen(
                         onOpenSettings = { navController.navigate(Routes.SOURCES) },
                         onBack = { popFrom(entry) },
+                        onAddToQueue = { song -> viewModel.addToQueue(song) },
                     )
                 }
                 composable(Routes.RECENT) { entry ->
-                    RecentScreen(onBack = { popFrom(entry) })
+                    RecentScreen(
+                        onBack = { popFrom(entry) },
+                        onAddToQueue = { entity -> viewModel.addToQueue(entity) },
+                    )
                 }
                 composable(Routes.DISCOVER) { entry ->
                     // ADR-019：发现页按当前平台渲染；点专辑 / 歌单卡 → 合集详情（M9.3）
@@ -248,6 +261,7 @@ fun MuseApp(
                         onOpenCollection = { ref, title, subtitle ->
                             navController.navigate(Routes.collection(ref, title, subtitle))
                         },
+                        onAddToQueue = { song -> viewModel.addToQueue(song) },
                     )
                 }
                 composable(
@@ -263,11 +277,15 @@ fun MuseApp(
                     CollectionDetailScreen(
                         onBack = { popFrom(entry) },
                         onPlatformGone = { popFrom(entry) },
+                        onAddToQueue = { song -> viewModel.addToQueue(song) },
                     )
                 }
                 composable(Routes.LIBRARY) { entry ->
                     // 菜单「曲库」：固定显示本地扫描的歌曲，不再按当前平台分发
-                    LibraryScreen(onBack = { popFrom(entry) })
+                    LibraryScreen(
+                        onBack = { popFrom(entry) },
+                        onAddToQueue = { entity -> viewModel.addToQueue(entity) },
+                    )
                 }
                 composable(Routes.PLAYLISTS) { entry ->
                     // 菜单「我的歌单」：按当前平台显示账号 / 喜欢的音乐 / 我的歌单（M9.1）
@@ -282,6 +300,8 @@ fun MuseApp(
                             },
                             favorites = favorites,
                             onPlayFavorite = viewModel::playFavorites,
+                            onAddToQueue = { song -> viewModel.addToQueue(song) },
+                            onAddFavoriteToQueue = { fav -> viewModel.addFavoriteToQueue(fav) },
                         )
                         // 塞壬唱片等无账号/无歌单能力的平台 + 本地音乐：展示本机红心收藏
                         p != null -> FavoritesPlaylistsScreen(
@@ -299,6 +319,7 @@ fun MuseApp(
                                 { navController.navigate(Routes.DISCOVER) }
                             } else null,
                             onPlayFavorite = viewModel::playFavorites,
+                            onAddFavoriteToQueue = { fav -> viewModel.addFavoriteToQueue(fav) },
                         )
                         else -> PlaceholderScreen(Routes.PLAYLISTS, "我的歌单")
                     }

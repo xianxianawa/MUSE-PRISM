@@ -4,26 +4,26 @@
         {
             "id": "msr",
             "name": "塞壬唱片",
-            "description": "鹰角官方 · 搜索 · 歌词 · WAV 无损播放 · 专辑",
-            "version": "1.0.0",
+            "description": "鹰角官方 · 搜索 · 歌词 · WAV 无损播放 · 专辑（MUSE 维护版：分页 / 缓存 / 限流映射）",
+            "version": "1.0.1",
             "publisher": "MUSE",
             "license": "MIT",
             "path": "plugins/msr",
             "entry": {
-                "file": "plugin.js"
+                "file": "plugin.cjs"
             },
             "files": [],
             "package": {
-                "url": "packages/msr-1.0.0.museplugin",
-                "size": 6226,
-                "sha256": "319c1f4bd7948b971191c9985eaef51a31010248c6e27b9e138c74e40ea1ca12"
+                "url": "packages/msr-1.0.1.museplugin",
+                "size": 6918,
+                "sha256": "3be53059b4c40c1851b629cfdbc77992ce6a21010e43180ab34d339114042b70"
             }
         },
         {
             "id": "netease",
             "name": "网易云音乐",
-            "description": "搜索 · 个人音乐 · 推荐 · 播放 · 歌单编辑",
-            "version": "2.1.9",
+            "description": "搜索 · 个人音乐 · 推荐 · 播放 · 歌单编辑（MUSE 加固：429/401 错误码 · 二维码登录轮询 · 1000 首以上歌单补全）",
+            "version": "2.1.10",
             "publisher": "Rhine Lab",
             "license": "MIT",
             "path": "plugins/netease",
@@ -32,16 +32,16 @@
             },
             "files": [],
             "package": {
-                "url": "packages/netease-2.1.9.museplugin",
-                "size": 3169332,
-                "sha256": "7c2a7475cc7a18426f58242a606549f50d210981ca4ee948f08d314a18a90e9a"
+                "url": "packages/netease-2.1.10.museplugin",
+                "size": 3198253,
+                "sha256": "e7a9cedf0db2caded5f538e9ede3408e82f4aa4bfb524d93a5aac2eef63df277"
             }
         },
         {
             "id": "qq",
             "name": "QQ 音乐",
-            "description": "全类搜索 · 每日推荐 · 个人音乐 · 歌单编辑",
-            "version": "2.1.0",
+            "description": "全类搜索 · 每日推荐 · 个人音乐 · 歌单编辑（MUSE 加固：去除 3200 固定监听 · 歌单元数据 · tc.qq.com 域名）",
+            "version": "2.1.1",
             "publisher": "Rhine Lab",
             "license": "MIT",
             "path": "plugins/qq",
@@ -50,16 +50,16 @@
             },
             "files": [],
             "package": {
-                "url": "packages/qq-2.1.0.museplugin",
-                "size": 710268,
-                "sha256": "6e109cd0a6445333c5181599e290586e898945ded990fade3d52ef5dbf9db594"
+                "url": "packages/qq-2.1.1.museplugin",
+                "size": 715307,
+                "sha256": "0f5526893e88b40c6bc85bade15339cdd4a8625b95725fecdcf55a550ea28bd1"
             }
         },
         {
             "id": "kugou",
             "name": "酷狗音乐",
-            "description": "标准版 / 概念版 · 搜索 · 收藏 · 评论 · 播放",
-            "version": "2.1.1",
+            "description": "标准版 / 概念版 · 搜索 · 收藏 · 评论 · 播放（MUSE 修复版：登录凭据 / 多源回退 / 限流映射）",
+            "version": "2.1.2",
             "publisher": "Rhine Lab",
             "license": "MIT",
             "path": "plugins/kugou",
@@ -68,16 +68,16 @@
             },
             "files": [],
             "package": {
-                "url": "packages/kugou-2.1.1.museplugin",
-                "size": 314542,
-                "sha256": "215c02f841c53cbb252b9b51866f9f688f9090a0e0ce1b30fda736958a70594e"
+                "url": "packages/kugou-2.1.2.museplugin",
+                "size": 317015,
+                "sha256": "1228ea1f5c22bc1fe86a7eb17c2a9aba2bc5e57aa9dcca72d751a0e5cd10998a"
             }
         },
         {
             "id": "bodian",
             "name": "波点音乐",
-            "description": "搜索 · 播放 · 歌词 · 歌单",
-            "version": "0.1.8",
+            "description": "搜索 · 播放 · 歌词 · 歌单（MUSE 修复版：请求收敛 / 限流映射 / 播放回退）",
+            "version": "0.1.9",
             "publisher": "Rhine Lab",
             "license": "MIT",
             "path": "plugins/bodian",
@@ -86,16 +86,16 @@
             },
             "files": [],
             "package": {
-                "url": "packages/bodian-0.1.8.museplugin",
-                "size": 29849,
-                "sha256": "547459a505c648cb7a273c4ec354f733fe0c5a71db487ee59d5c6bedcae06a68"
+                "url": "packages/bodian-0.1.9.museplugin",
+                "size": 30120,
+                "sha256": "6990ea7df260d4ec61a414e04ad2d3fae9ff238ba23eb2f8086f5dbe9089cabe"
             }
         },
         {
             "id": "bilibili",
             "name": "哔哩哔哩音乐",
-            "description": "B 站音乐 · 视频音轨 · 大会员无损（MUSE 修复版：风控参数 / 新 CDN / 412 回退）",
-            "version": "1.9.2",
+            "description": "B 站音乐 · 视频音轨 · 大会员无损（MUSE 修复版：风控参数 / 新 CDN / 412 回退 / 最新音乐）",
+            "version": "1.9.3",
             "publisher": "Qoder local",
             "license": "MIT",
             "path": "plugins/bilibili",
@@ -104,9 +104,9 @@
             },
             "files": [],
             "package": {
-                "url": "packages/bilibili-1.9.2.museplugin",
-                "size": 34933,
-                "sha256": "f701eb7080ce9ccf056fcb4e09bfdb433f5bfdfc9fd02e965769629fa4d209cb"
+                "url": "packages/bilibili-1.9.3.museplugin",
+                "size": 35190,
+                "sha256": "38267e45b0c5f78fbd560ada802080062a0c88dda72a6e894af92162a1fce7c0"
             }
         },
         {

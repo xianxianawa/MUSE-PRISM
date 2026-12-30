@@ -2,15 +2,15 @@
     "schemaVersion": 2,
     "apiVersion": "2.0",
     "id": "qq",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "kind": "official",
     "publisher": "Rhine Lab",
     "requiresHost": ">=2.0 <3.0",
     "requiresClient": ">=1.3.25",
     "entry": {
         "file": "plugin.cjs",
-        "sha256": "27ced6bd878919090539fee5fe3d0467d71710fcfc0211bbc14ed64fc4b6a625",
-        "size": 3760584
+        "sha256": "3d85028460f2b103dd4177339b325cb3277161bb12a2d4ed2e84fe8280094e87",
+        "size": 3761378
     },
     "files": [
         {
@@ -123,7 +123,7 @@
     "display": {
         "name": "QQ 音乐",
         "label": "QQ MUSIC",
-        "detail": "全类搜索 · 每日推荐 · 个人音乐 · 歌单编辑",
+        "detail": "全类搜索 · 每日推荐 · 个人音乐 · 歌单编辑（MUSE 加固：去除 3200 固定监听 · 歌单元数据 · tc.qq.com 域名）",
         "sessionLabel": "QQ SESSION",
         "archiveIdPrefix": "QQ MID / ",
         "order": 2,
@@ -347,7 +347,8 @@
     "media": {
         "hosts": [
             "qqmusic.qq.com",
-            "*.qqmusic.qq.com"
+            "*.qqmusic.qq.com",
+            "*.tc.qq.com"
         ],
         "alternativeHosts": [],
         "coverHosts": [
@@ -355,7 +356,9 @@
             "qpic.y.qq.com",
             "y.qq.com",
             "*.qlogo.cn",
-            "*.qpic.cn"
+            "*.qpic.cn",
+            "music-file.y.qq.com",
+            "*.y.qq.com"
         ],
         "allowHttp": false,
         "schemePolicy": "https",
@@ -423,7 +426,7 @@
         "trackPage": true
     },
     "cache": {
-        "version": "2.0.0-2",
+        "version": "2.1.1-muse-1",
         "ttlByOperation": {
             "songs": 86400,
             "wiki": 86400,

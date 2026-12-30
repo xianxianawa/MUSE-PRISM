@@ -22,15 +22,18 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Menu
@@ -38,7 +41,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -82,6 +84,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -90,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.media3.common.Player
@@ -125,13 +129,17 @@ private val SeekThumbRadius = 9.dp
 
 /**
  * 全屏播放页（蔚蓝档案风格）：BaBackground 浅蓝底 + 斜切白卡大封面 + 藏青大标题 + BaTag 来源 +
- * 自绘 BA 进度条 + 青蓝圆形播放钮；顶栏为 ≡ 菜单（左）、中间留空、🔍 搜索 · ⚙ 设置（右）。
- * 歌词模式由 [lyricsContent] 占满剩余空间，底部仍保留进度与控制。
+ * 自绘 BA 进度条 + 青蓝圆形播放钮；顶栏为 ≡ 菜单（左）、中间留空、🔍 搜索 · ⚙ 设置 · 播放列表（右，
+ * 带克制的待播数量徽标）。播放列表以自绘 BA 底部面板 [PlayQueueSheet] 展示，封面 / 歌词两种模式均可打开。
+ * 歌词模式由 [lyricsContent] 占满剩余空间（顶部附一行轻量「下一首 / 播放列表」入口），底部仍保留进度与控制。
  *
  * @param lyricsContent 可选歌词内容；非空时顶栏显示封面/歌词切换按钮
  * @param qualityOptions 当前平台的音质档位（来自插件 manifest）；空 = 平台不暴露音质选择
  * @param currentQualityId 当前生效的档位 id；null = 插件默认档
  * @param onSelectQuality 用户选择档位；传 null 恢复默认
+ * @param onPlayAt 播放列表：点选队列中非当前曲目跳转播放（索引对应 [PlayerUiState.queue]；
+ *   当前曲点按只收起面板，不重置播放进度）
+ * @param onRemoveFromQueue 播放列表：移除队列中非当前曲（索引对应 [PlayerUiState.queue]）
  */
 @Composable
 fun FullPlayer(
@@ -142,7 +150,7 @@ fun FullPlayer(
     onSeekTo: (Long) -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleShuffle: () -> Unit,
-    /** 「播放器优先」（ADR-031）：顶栏三个入口——菜单 / 搜索 / 设置 */
+    /** 「播放器优先」（ADR-031）：顶栏入口——菜单 / 搜索 / 设置 / 播放列表 */
     onOpenMenu: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -157,9 +165,24 @@ fun FullPlayer(
     isFavorite: Boolean = false,
     favoriteBusy: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
+    /** 播放列表：点选非当前曲目（队列索引）跳转播放；由 MuseApp 接到 PlayerController.playAt */
+    onPlayAt: (Int) -> Unit = {},
+    /** 播放列表：移除队列中非当前曲（队列索引）；由 MuseApp 接到 PlayerController.removeQueueItem */
+    onRemoveFromQueue: (Int) -> Unit = {},
 ) {
     var showLyrics by remember { mutableStateOf(false) }
     val lyrics = lyricsContent
+    // 播放列表面板开关 + 顶部入口/歌词入口所需的轻量派生信息（都直接来自 PlayerUiState.queue）
+    var queueOpen by remember { mutableStateOf(false) }
+    val queue = state.queue
+    val currentQueueIndex = state.queueIndex.takeIf { it in queue.indices }
+    val pendingQueueCount = currentQueueIndex?.let { (queue.size - it - 1).coerceAtLeast(0) } ?: 0
+    // 队列顺序只在非随机时等于实际播放顺序；随机播放时不给「下一首」标注，避免误导
+    val nextQueueEntry = if (!state.shuffle && currentQueueIndex != null) {
+        queue.getOrNull(currentQueueIndex + 1)
+    } else {
+        null
+    }
 
     // 进度拖动状态：拖动中跟手；松手后短暂停在目标位置，等播放器状态追上，避免回弹闪烁。
     // 以当前曲目为 key，切歌时自动复位。
@@ -203,7 +226,7 @@ fun FullPlayer(
                 .padding(horizontal = 16.dp)
                 .padding(top = 6.dp, bottom = 8.dp),
         ) {
-            // —— 顶栏：≡ 菜单 / 居中标题 / 🔍 搜索 · ⚙ 设置 ——
+            // —— 顶栏：≡ 菜单 / 居中留空 / 🔍 搜索 · ⚙ 设置 · 播放列表（带待播徽标）——
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -232,22 +255,43 @@ fun FullPlayer(
                         style = BaButtonStyle.White,
                         tint = BaColors.Navy,
                     )
+                    // 播放列表入口：封面 / 歌词模式共用；放在最右（拇指易达），角标只显示待播数量
+                    QueueIconButton(
+                        pendingCount = pendingQueueCount,
+                        active = queueOpen,
+                        onClick = { queueOpen = true },
+                    )
                 }
             }
 
             if (showLyrics && lyrics != null) {
-                // 歌词模式：占满剩余空间；点歌词切回封面
-                Box(
+                // 歌词模式：占满剩余空间。顶部一行轻量入口直接露出「下一首」曲名，点击打开播放列表；
+                // 点歌词区域本身仍切回封面（原有交互不变）。
+                Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(top = 8.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { showLyrics = false },
+                        .padding(top = 8.dp),
                 ) {
-                    lyrics()
+                    LyricsQueueEntry(
+                        nextTitle = nextQueueEntry?.title,
+                        pendingCount = pendingQueueCount,
+                        totalCount = queue.size,
+                        shuffle = state.shuffle,
+                        onClick = { queueOpen = true },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { showLyrics = false },
+                    ) {
+                        lyrics()
+                    }
                 }
             } else {
                 // 封面区：BA 强调卡（自适应剩余高度，保证小屏不溢出）；有歌词时点封面切歌词
@@ -359,6 +403,177 @@ fun FullPlayer(
                 }
             }
         }
+
+        // —— 播放列表底部面板：点选非当前曲后由这里统一收起；移除不关闭，方便连续整理 ——
+        PlayQueueSheet(
+            visible = queueOpen,
+            state = state,
+            onDismiss = { queueOpen = false },
+            onPlayAt = { index ->
+                onPlayAt(index)
+                queueOpen = false
+            },
+            onRemove = onRemoveFromQueue,
+        )
+    }
+}
+
+/**
+ * 顶栏「播放列表」按钮：沿用 [BaIconButton] 的白色 BA 圆钮底座（44dp 热区 / 按下缩放 / 选中蓝边），
+ * 右上角叠加克制的待播数量徽标（0 隐藏，>99 显示 99+）。徽标不单独进入无障碍树，
+ * 按钮可访问名称保持「播放列表」（与现有顶栏按钮一致）。
+ */
+@Composable
+private fun QueueIconButton(
+    pendingCount: Int,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) BaMotion.PRESS_SCALE else 1f,
+        animationSpec = tween(BaMotion.PRESS_DURATION_MS, easing = BaMotion.PressEase),
+        label = "queue-icon-press",
+    )
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .then(if (reduceMotion) Modifier else Modifier.scale(scale))
+            .baIconChrome(
+                fill = BaColors.Paper,
+                shape = RoundedCornerShape(8.dp),
+                active = active,
+                enabled = true,
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        BaGlyph(
+            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+            contentDescription = "播放列表",
+            size = 22.dp,
+            tint = BaColors.Navy,
+            active = active,
+        )
+        if (pendingCount > 0) {
+            // 待播数量徽标：藏青底白字，只做视觉提示
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 2.dp)
+                    .heightIn(min = 16.dp)
+                    .widthIn(min = 16.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(BaColors.Navy)
+                    .padding(horizontal = 4.dp)
+                    .clearAndSetSemantics { },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (pendingCount > 99) "99+" else pendingCount.toString(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = BaColors.Paper,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 歌词模式顶部的轻量「下一首」入口：非随机时直接露出下一首曲名，点击打开播放列表；
+ * 随机播放（队列顺序 ≠ 实际播放顺序）或没有下一首时退化为「播放列表 · 待播 N 首」，不误导用户。
+ * 仅占一行，不引入额外按钮；点歌词区域切回封面的原有交互保持不变。
+ */
+@Composable
+private fun LyricsQueueEntry(
+    nextTitle: String?,
+    pendingCount: Int,
+    totalCount: Int,
+    shuffle: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val showNext = !shuffle && !nextTitle.isNullOrBlank()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(BaColors.Paper.copy(alpha = 0.86f))
+            .border(1.dp, BaColors.LineSoft, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(BaColors.Pale),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                contentDescription = null,
+                tint = BaColors.Blue,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        if (showNext) {
+            BaTag(text = "下一首", style = BaTagStyle.Cyan)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = nextTitle.orEmpty(),
+                style = MaterialTheme.typography.titleSmall,
+                color = BaColors.Navy,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Text(
+                text = "播放列表",
+                style = MaterialTheme.typography.titleSmall,
+                color = BaColors.Navy,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(6.dp))
+            val hint = when {
+                pendingCount > 0 -> "待播 $pendingCount 首"
+                totalCount > 0 -> "共 $totalCount 首"
+                else -> "暂无待播"
+            }
+            Text(
+                text = "· $hint",
+                style = MaterialTheme.typography.labelSmall,
+                color = BaColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = BaColors.Icon,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

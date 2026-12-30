@@ -2,15 +2,15 @@
     "schemaVersion": 2,
     "apiVersion": "2.0",
     "id": "bilibili",
-    "version": "1.9.2",
+    "version": "1.9.3",
     "kind": "third-party",
     "publisher": "Qoder local",
     "requiresHost": ">=2.0 <3.0",
     "requiresClient": ">=1.4.0",
     "entry": {
         "file": "plugin.cjs",
-        "sha256": "0758986186824b7b10f50a78b39f429de2c061b22cd75e9d940d14d440590471",
-        "size": 111832
+        "sha256": "be8abf2ac90a17d434e3218d42cb61176814a2f24b770b19174761443a26ae4a",
+        "size": 112803
     },
     "runtime": {
         "hosting": [
@@ -100,7 +100,7 @@
     "display": {
         "name": "哔哩哔哩音乐",
         "label": "BILIBILI",
-        "detail": "B 站音乐 · 视频音轨 · 大会员无损（MUSE 修复版：风控参数 / 新 CDN / 412 回退）",
+        "detail": "B 站音乐 · 视频音轨 · 大会员无损（MUSE 修复版：风控参数 / 新 CDN / 412 回退 / 最新音乐）",
         "sessionLabel": "BILIBILI SESSION",
         "archiveIdPrefix": "BILI AV / ",
         "order": 6
@@ -263,8 +263,8 @@
                 "label": "音乐热门"
             },
             {
-                "id": "categories",
-                "label": "音乐分区"
+                "id": "latest",
+                "label": "最新音乐"
             },
             {
                 "id": "artists",
@@ -314,7 +314,7 @@
     },
     "cache": {
         "namespace": "bilibili",
-        "version": "1.9.2-muse-2",
+        "version": "1.9.3-muse-1",
         "ttlByOperation": {
             "search": 300,
             "songs": 86400,

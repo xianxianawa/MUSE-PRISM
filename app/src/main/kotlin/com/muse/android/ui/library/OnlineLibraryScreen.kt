@@ -92,6 +92,8 @@ private val CARD_WIDTH = 140.dp
  *
  * @param onLogin 未登录时「去登录」
  * @param onOpenCollection 点歌单卡 → 合集详情（M9.3）
+ * @param onAddToQueue 「我喜欢的音乐」预览行的「加入播放列表」（Song）
+ * @param onAddFavoriteToQueue 本机收藏行的「加入播放列表」（FavoriteSong）
  */
 @Composable
 fun OnlineLibraryScreen(
@@ -102,6 +104,8 @@ fun OnlineLibraryScreen(
     /** 本机红心收藏（所有平台通用，显示在「我喜欢的音乐」之前） */
     favorites: List<FavoriteSong> = emptyList(),
     onPlayFavorite: ((List<FavoriteSong>, Int) -> Unit)? = null,
+    onAddToQueue: ((Song) -> Unit)? = null,
+    onAddFavoriteToQueue: ((FavoriteSong) -> Unit)? = null,
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val playback = viewModel.playback
@@ -167,6 +171,7 @@ fun OnlineLibraryScreen(
                             badgeKind = BadgeKind.SOURCE,
                             index = index + 1,
                             durationText = formatDuration(fav.durationMs),
+                            onAddToQueue = onAddFavoriteToQueue?.let { add -> { add(fav) } },
                         )
                     }
                 }
@@ -294,6 +299,7 @@ fun OnlineLibraryScreen(
                                     // 点预览里的某一首：先只解析点的那首，其余由后台逐首补队列（VIP / 无效曲自动跳过）
                                     playback.playProgressive(ui.likedPreview, startIndex = index)
                                 },
+                                onAddToQueue = onAddToQueue,
                             )
                         }
                         // 2. 我的歌单
@@ -631,6 +637,7 @@ private fun LikedMusicBlock(
     loading: Boolean,
     onPlay: () -> Unit,
     onPlaySong: (Song, Int) -> Unit,
+    onAddToQueue: ((Song) -> Unit)?,
 ) {
     val countText = when {
         total == null -> "正在读取…"
@@ -737,6 +744,7 @@ private fun LikedMusicBlock(
                         } else {
                             null
                         },
+                        onAddToQueue = onAddToQueue?.let { add -> { add(song) } },
                     )
                 }
             }

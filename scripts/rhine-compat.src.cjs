@@ -177,6 +177,21 @@ function createRhineApi(factory, opts) {
         const creds = (ctx && ctx.credentials) || {};
         const out = {};
         for (const [k, v] of Object.entries(creds)) out[k] = parseCredValue(v);
+        // MUSE: 实现 Rhine manifest.credentials.inject / responseSecrets 映射（如酷狗 inject.__kugou ←
+        // responseSecrets.kugouCredentials、QQ inject.__qqSessions ← qqSessions）。兼容层把 secretState
+        // 持久化为 __<key>；缺这层映射时酷狗插件读 cookies.__kugou 恒为空，登录 token / dfid 每次请求都丢。
+        const credsMeta = manifest.credentials && typeof manifest.credentials === 'object' ? manifest.credentials : {};
+        const inject = credsMeta.inject && typeof credsMeta.inject === 'object' ? credsMeta.inject : {};
+        const responseSecrets =
+            credsMeta.responseSecrets && typeof credsMeta.responseSecrets === 'object' ? credsMeta.responseSecrets : {};
+        for (const [injectName, spec] of Object.entries(inject)) {
+            const secretRef = spec && typeof spec === 'object' ? spec.secret : undefined;
+            if (typeof secretRef !== 'string') continue;
+            const responseKey = Object.keys(responseSecrets).find((key) => responseSecrets[key] === secretRef);
+            if (!responseKey) continue;
+            const stored = out['__' + responseKey];
+            if (stored !== undefined && out[injectName] === undefined) out[injectName] = stored;
+        }
         return out;
     }
 

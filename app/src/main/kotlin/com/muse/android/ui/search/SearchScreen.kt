@@ -80,6 +80,7 @@ import com.muse.core.design.component.BaTagStyle
 import com.muse.core.design.component.BaTextField
 import com.muse.core.design.component.MuseTopBar
 import com.muse.core.design.component.SongRow
+import com.muse.core.model.Song
 import com.muse.core.model.key
 
 /** 最近搜索最多保留几条（仅本地展示，不落盘；VM 不提供历史词） */
@@ -97,6 +98,7 @@ fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel(),
     onOpenSettings: () -> Unit = {},
     onBack: (() -> Unit)? = null,
+    onAddToQueue: ((Song) -> Unit)? = null,
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val playback by viewModel.playback.collectAsStateWithLifecycle()
@@ -361,6 +363,7 @@ fun SearchScreen(
                                 index = index + 1,
                                 durationText = formatDuration(song.durationMs),
                                 trailing = rowTrailing,
+                                onAddToQueue = onAddToQueue?.let { add -> { add(song) } },
                             )
                         }
                         // 分页：滚到底部自动加载下一页（这个 item 进入视口即触发），也可手动点

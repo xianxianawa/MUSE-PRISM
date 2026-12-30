@@ -45,6 +45,7 @@ import com.muse.core.design.component.SongRow
  * 这些平台没有账号、没有平台歌单，但红心收藏是本机通用的 —— 直接在这里展示「我的收藏」列表。
  *
  * @param hint 平台说明（例如「塞壬唱片无需登录，没有账号歌单；点红心收藏的歌曲会保存在这里」）
+ * @param onAddFavoriteToQueue 收藏行的「加入播放列表」（null 时不显示行尾入口）
  */
 @Composable
 fun FavoritesPlaylistsScreen(
@@ -56,6 +57,7 @@ fun FavoritesPlaylistsScreen(
     onBack: () -> Unit,
     onOpenDiscover: (() -> Unit)? = null,
     onPlayFavorite: (List<FavoriteSong>, Int) -> Unit,
+    onAddFavoriteToQueue: ((FavoriteSong) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     Column(modifier = Modifier.fillMaxSize()) {
@@ -199,6 +201,7 @@ fun FavoritesPlaylistsScreen(
                         badgeKind = BadgeKind.SOURCE,
                         index = index + 1,
                         durationText = formatDuration(fav.durationMs),
+                        onAddToQueue = onAddFavoriteToQueue?.let { add -> { add(fav) } },
                     )
                 }
             }

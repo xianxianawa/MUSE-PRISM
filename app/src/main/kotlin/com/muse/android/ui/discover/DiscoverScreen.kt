@@ -83,6 +83,7 @@ private const val MAX_SONG_PREVIEW = 5
  *
  * @param onOpenSettings 平台不支持时的「去我的切换平台」入口（切换入口只在设置里）
  * @param onOpenCollection 点击专辑/歌单 → 打开合集详情（M9.3）；带卡片的标题 / 副标题做头部占位
+ * @param onAddToQueue 歌曲分区行尾的「加入播放列表」（null 时不显示入口，保持原样）
  */
 @Composable
 fun DiscoverScreen(
@@ -90,6 +91,7 @@ fun DiscoverScreen(
     onOpenCollection: (ref: EntityRef, title: String, subtitle: String?) -> Unit,
     viewModel: DiscoverViewModel = hiltViewModel(),
     onBack: (() -> Unit)? = null,
+    onAddToQueue: ((Song) -> Unit)? = null,
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val playback = viewModel.playback
@@ -191,6 +193,8 @@ fun DiscoverScreen(
                                     resolvingKey = playbackState.resolving,
                                     onRetry = { viewModel.loadSection(section.id) },
                                     onOpenCollection = onOpenCollection,
+                                    onAddToQueue = onAddToQueue,
+                                    onLoadMore = viewModel::loadMore,
                                 )
                             }
                         }
@@ -309,6 +313,8 @@ private fun SectionBlock(
     resolvingKey: String?,
     onRetry: () -> Unit,
     onOpenCollection: (ref: EntityRef, title: String, subtitle: String?) -> Unit,
+    onAddToQueue: ((Song) -> Unit)?,
+    onLoadMore: (String) -> Unit,
 ) {
     val allSongs = section.items.isNotEmpty() && section.items.all { it is Song }
     val unit = when {
@@ -347,12 +353,24 @@ private fun SectionBlock(
                 resolvingKey = resolvingKey,
                 expanded = expanded,
                 onToggleExpanded = { expanded = !expanded },
+                onAddToQueue = onAddToQueue,
+                more = section.more,
+                loadingMore = section.loadingMore,
+                loadMoreError = section.loadMoreError,
+                onLoadMore = { onLoadMore(section.id) },
             )
 
             else -> CoverRow(
                 items = section.items,
                 platformName = platformName,
                 onOpenCollection = onOpenCollection,
+            )
+        }
+        if (!allSongs && (section.more || section.loadingMore || section.loadMoreError != null)) {
+            LoadMoreRow(
+                loadingMore = section.loadingMore,
+                error = section.loadMoreError,
+                onLoadMore = { onLoadMore(section.id) },
             )
         }
     }
@@ -367,6 +385,11 @@ private fun SongPreview(
     resolvingKey: String?,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
+    onAddToQueue: ((Song) -> Unit)?,
+    more: Boolean,
+    loadingMore: Boolean,
+    loadMoreError: String?,
+    onLoadMore: () -> Unit,
 ) {
     val visible = if (expanded) songs else songs.take(MAX_SONG_PREVIEW)
     // 行卡与首页「最近播放」一致：SongRow 自带 8dp 外边距，不额外缩进，保证列表卡略宽于章节牌
@@ -396,6 +419,7 @@ private fun SongPreview(
                 index = position + 1,
                 durationText = formatDuration(song.durationMs),
                 trailing = rowTrailing,
+                onAddToQueue = onAddToQueue?.let { add -> { add(song) } },
             )
         }
         if (songs.size > MAX_SONG_PREVIEW) {
@@ -413,6 +437,48 @@ private fun SongPreview(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
+        }
+        if ((expanded || songs.size <= MAX_SONG_PREVIEW) && (more || loadingMore || loadMoreError != null)) {
+            LoadMoreRow(loadingMore = loadingMore, error = loadMoreError, onLoadMore = onLoadMore)
+        }
+    }
+}
+
+/** 发现栏目底部「加载更多」：每次再取下一页（20 首/张），失败保留已加载内容可重试 */
+@Composable
+private fun LoadMoreRow(
+    loadingMore: Boolean,
+    error: String?,
+    onLoadMore: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (!error.isNullOrBlank()) {
+            Text(
+                text = "加载更多失败：$error",
+                style = MaterialTheme.typography.bodySmall,
+                color = BaColors.ErrorText,
+                modifier = Modifier.padding(horizontal = MuseSpacing.pageHorizontal, vertical = 4.dp),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MuseSpacing.pageHorizontal, vertical = MuseSpacing.xs),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            BaButton(
+                text = when {
+                    loadingMore -> "加载中…"
+                    error != null -> "重试加载更多"
+                    else -> "加载更多"
+                },
+                onClick = onLoadMore,
+                style = BaButtonStyle.Secondary,
+                enabled = !loadingMore,
+                loading = loadingMore,
+                icon = Icons.Rounded.ExpandMore,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
     }
 }

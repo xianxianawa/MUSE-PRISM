@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.muse.core.database.entity.SongEntity
 import com.muse.core.design.component.BaBackground
 import com.muse.core.design.BaColors
 import com.muse.core.design.MuseSpacing
@@ -28,11 +29,17 @@ import com.muse.core.design.component.BaSectionHeader
 import com.muse.core.design.component.MuseTopBar
 import com.muse.core.design.component.SongRow
 
-/** 最近播放（ADR-031）：菜单 → 二级页面；点一首直接续播 */
+/**
+ * 最近播放（ADR-031）：菜单 → 二级页面；点一首直接续播。
+ *
+ * 行的数据类型是 Room 的 [SongEntity]（不是 core:model 的 Song），所以 [onAddToQueue] 以 SongEntity 回调，
+ * 接线方可直接按 `song.key` 交给队列逻辑（避免本地导入曲 `local:imported:` 键在转 Song 时丢失）。
+ */
 @Composable
 fun RecentScreen(
     onBack: () -> Unit,
     viewModel: RecentViewModel = hiltViewModel(),
+    onAddToQueue: ((SongEntity) -> Unit)? = null,
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val player by viewModel.playerState.collectAsStateWithLifecycle()
@@ -96,6 +103,7 @@ fun RecentScreen(
                             index = idx + 1,
                             durationText = formatDuration(song.durationMs),
                             trailing = trailing,
+                            onAddToQueue = onAddToQueue?.let { add -> { add(song) } },
                         )
                     }
                 }

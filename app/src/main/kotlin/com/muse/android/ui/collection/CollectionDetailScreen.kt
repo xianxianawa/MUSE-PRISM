@@ -164,12 +164,14 @@ private fun providerLabel(providerId: String): String = when (providerId) {
  *
  * @param onBack 返回发现页 / 搜索页
  * @param onPlatformGone 切平台后页面自动关闭（ADR-019）
+ * @param onAddToQueue 曲目行「加入播放列表」（null 时不显示行尾入口，保持原样）
  */
 @Composable
 fun CollectionDetailScreen(
     onBack: () -> Unit,
     onPlatformGone: () -> Unit,
     viewModel: CollectionDetailViewModel = hiltViewModel(),
+    onAddToQueue: ((Song) -> Unit)? = null,
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val playback = viewModel.playback
@@ -310,6 +312,7 @@ fun CollectionDetailScreen(
                                 } else {
                                     null
                                 },
+                                onAddToQueue = onAddToQueue?.let { add -> { add(song) } },
                             )
                         }
                         // 追加页失败：在列表原地提示 + 重试（重试下一页，而不是整页重载）

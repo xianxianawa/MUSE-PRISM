@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,8 @@ import com.muse.core.design.MuseSpacing
  * @param trailing 自定义右侧内容，非空时覆盖徽章/时长/正在播放指示
  * @param index 可选的列表序号（正立等宽数字）
  * @param durationText 可选的时长文本（如 "3:42"）
+ * @param onAddToQueue 非空时在行尾显示「加入播放列表」图标按钮（只触发加入队列，不触发行点击）；
+ *   为 null 时不显示，行布局与既有视觉完全不变
  */
 @Composable
 fun SongRow(
@@ -72,6 +75,7 @@ fun SongRow(
     trailing: (@Composable () -> Unit)? = null,
     index: Int? = null,
     durationText: String? = null,
+    onAddToQueue: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(8.dp)
     Row(
@@ -185,6 +189,16 @@ fun SongRow(
                     NowPlayingIndicator(isPlaying = isPlaying)
                 }
             }
+        }
+        // 行尾轻量「加入播放列表」入口：Ghost 图标钮（无底座/无边框），只触发加入队列，不冒泡到整行点击
+        if (onAddToQueue != null) {
+            BaIconButton(
+                onClick = onAddToQueue,
+                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                contentDescription = "加入播放列表",
+                style = BaButtonStyle.Ghost,
+                tint = BaColors.Icon,
+            )
         }
     }
 }

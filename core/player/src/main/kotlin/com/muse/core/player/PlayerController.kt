@@ -27,6 +27,15 @@ import kotlinx.coroutines.launch
 /** MediaMetadata.extras 键：当前曲目是否来自替代音源（ADR-008 要求 UI 提示） */
 const val EXTRA_ALTERNATIVE_SOURCE = "com.muse.core.player.ALTERNATIVE_SOURCE"
 
+/** 播放队列里的一首（供「播放列表 / 待播」UI 展示） */
+data class QueueEntry(
+    val key: String,
+    val title: String,
+    val artist: String,
+    val coverUrl: String? = null,
+    val isAlternative: Boolean = false,
+)
+
 /** UI 层看到的播放状态 */
 data class PlayerUiState(
     val isPlaying: Boolean = false,
@@ -42,6 +51,8 @@ data class PlayerUiState(
     val positionMs: Long = 0,
     val queueSize: Int = 0,
     val queueIndex: Int = 0,
+    /** 当前完整队列（含当前曲）；供播放页「播放列表」面板展示，通常不超过几百首 */
+    val queue: List<QueueEntry> = emptyList(),
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
     val shuffle: Boolean = false,
@@ -76,6 +87,14 @@ class PlayerController @Inject constructor(
     /** 用户主动点歌（playQueue）时发一次，用于让任意列表页自动跳回播放页；自动切歌 / 会话恢复不触发 */
     private val _playRequested = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val playRequested = _playRequested.asSharedFlow()
+
+    /**
+     * 队列代次：每次整体替换/清空队列（playQueue / restoreQueue / stopAndClearQueue）都会 +1，
+     * 队列内切歌、追加、移除不算。后台「逐首补队列」的任务据此判断当前队列是否还属于自己，
+     * 避免用户在补队列期间从本地曲库/最近播放直接起播新队列后，旧任务继续往新队列里塞歌。
+     */
+    private val _queueEpoch = MutableStateFlow(0L)
+    val queueEpoch: StateFlow<Long> = _queueEpoch.asStateFlow()
 
     private var progressJob: kotlinx.coroutines.Job? = null
     /** 连上 Service 后要跑一次的回调（恢复上次会话等）；已连上时立即执行 */
@@ -153,6 +172,17 @@ class PlayerController @Inject constructor(
 
     private fun syncFromPlayer(p: Player) {
         val md = p.currentMediaItem?.mediaMetadata
+        val queueEntries = (0 until p.mediaItemCount).map { idx ->
+            val item = p.getMediaItemAt(idx)
+            val m = item.mediaMetadata
+            QueueEntry(
+                key = item.mediaId ?: "",
+                title = m.title?.toString()?.takeIf { it.isNotBlank() } ?: "未知曲目",
+                artist = m.artist?.toString().orEmpty(),
+                coverUrl = m.artworkUri?.toString(),
+                isAlternative = m.extras?.getBoolean(EXTRA_ALTERNATIVE_SOURCE) == true,
+            )
+        }
         _state.update {
             PlayerUiState(
                 isPlaying = p.isPlaying,
@@ -167,6 +197,7 @@ class PlayerController @Inject constructor(
                 positionMs = p.currentPosition.coerceAtLeast(0),
                 queueSize = p.mediaItemCount,
                 queueIndex = p.currentMediaItemIndex.coerceAtLeast(0),
+                queue = queueEntries,
                 hasNext = p.hasNextMediaItem(),
                 hasPrevious = p.hasPreviousMediaItem(),
                 shuffle = p.shuffleModeEnabled,
@@ -200,6 +231,7 @@ class PlayerController @Inject constructor(
     fun playQueue(items: List<MediaItem>, startIndex: Int = 0) {
         val p = controller ?: return
         queueManager.setQueue(p, items, startIndex, play = true)
+        _queueEpoch.update { it + 1 }
         _playRequested.tryEmit(Unit)
     }
 
@@ -230,6 +262,7 @@ class PlayerController @Inject constructor(
         p.setMediaItems(items, safe, positionMs)
         p.prepare()
         p.playWhenReady = false
+        _queueEpoch.update { it + 1 }
         syncFromPlayer(p)
         restartProgressLoop()
     }
@@ -242,6 +275,7 @@ class PlayerController @Inject constructor(
         val p = controller ?: return
         p.stop()
         p.clearMediaItems()
+        _queueEpoch.update { it + 1 }
         // 不 cancel 进度轮询：它按 isPlaying 判断，不播就空转；cancel 了下次 setQueue 播放时进度条不走
         queueManager.clearQueue()
         _state.value = PlayerUiState()
@@ -255,6 +289,24 @@ class PlayerController @Inject constructor(
     fun next() { controller?.seekToNextMediaItem() }
     fun previous() { controller?.seekToPreviousMediaItem() }
     fun seekTo(ms: Long) { controller?.seekTo(ms) }
+
+    /** 播放列表：跳到队列中第 [index] 首并播放 */
+    fun playAt(index: Int) {
+        val p = controller ?: return
+        if (index !in 0 until p.mediaItemCount) return
+        p.seekTo(index, 0L)
+        p.play()
+    }
+
+    /** 播放列表：移除队列中非当前曲的一首 */
+    fun removeQueueItem(index: Int) {
+        val p = controller ?: return
+        if (index !in 0 until p.mediaItemCount) return
+        if (index == p.currentMediaItemIndex) return
+        p.removeMediaItem(index)
+        queueManager.persistSnapshot(p)
+        syncFromPlayer(p)
+    }
 
     fun cycleRepeat() {
         val p = controller ?: return

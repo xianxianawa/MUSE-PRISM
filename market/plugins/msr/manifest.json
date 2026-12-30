@@ -2,20 +2,20 @@
     "schemaVersion": 1,
     "apiVersion": "1.0",
     "id": "msr",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "requiresHost": ">=1.0",
     "kind": "official",
     "publisher": "MUSE",
     "license": "MIT",
     "entry": {
         "file": "plugin.cjs",
-        "sha256": "9e9915c38b6d92e68769d9350ca25c8e93542aaee26a93c3b7603bb49c11db16",
-        "size": 16543
+        "sha256": "0842a53d2dfcd45a40926451c405db6c95bf60e2c66fc4a8705f8c026712209e",
+        "size": 18722
     },
     "files": [],
     "display": {
         "name": "塞壬唱片",
-        "detail": "鹰角官方 · 搜索 · 歌词 · WAV 无损播放 · 专辑",
+        "detail": "鹰角官方 · 搜索 · 歌词 · WAV 无损播放 · 专辑（MUSE 维护版：分页 / 缓存 / 限流映射）",
         "order": 4
     },
     "capabilities": {

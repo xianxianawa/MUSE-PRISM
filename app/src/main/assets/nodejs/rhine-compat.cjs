@@ -4660,6 +4660,17 @@ function createRhineApi(factory, opts) {
     const creds = ctx && ctx.credentials || {};
     const out = {};
     for (const [k, v] of Object.entries(creds)) out[k] = parseCredValue(v);
+    const credsMeta = manifest.credentials && typeof manifest.credentials === "object" ? manifest.credentials : {};
+    const inject = credsMeta.inject && typeof credsMeta.inject === "object" ? credsMeta.inject : {};
+    const responseSecrets = credsMeta.responseSecrets && typeof credsMeta.responseSecrets === "object" ? credsMeta.responseSecrets : {};
+    for (const [injectName, spec] of Object.entries(inject)) {
+      const secretRef = spec && typeof spec === "object" ? spec.secret : void 0;
+      if (typeof secretRef !== "string") continue;
+      const responseKey = Object.keys(responseSecrets).find((key) => responseSecrets[key] === secretRef);
+      if (!responseKey) continue;
+      const stored = out["__" + responseKey];
+      if (stored !== void 0 && out[injectName] === void 0) out[injectName] = stored;
+    }
     return out;
   }
   function applyCookies(input) {

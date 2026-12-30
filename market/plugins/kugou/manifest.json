@@ -2,15 +2,15 @@
     "schemaVersion": 2,
     "apiVersion": "2.0",
     "id": "kugou",
-    "version": "2.1.1",
+    "version": "2.1.2",
     "kind": "official",
     "publisher": "Rhine Lab",
     "requiresHost": ">=2.0 <3.0",
     "requiresClient": ">=1.3.25",
     "entry": {
         "file": "plugin.cjs",
-        "sha256": "7c9013d43735fe02a9c94eb66b29713bed304db3875cbe4214512611295e4f0f",
-        "size": 1182810
+        "sha256": "f069511e5555d58c97f8cbb01ec9b09e8d9a61312d94964e0eb1e5be269dfe29",
+        "size": 1189975
     },
     "files": [
         {
@@ -141,7 +141,7 @@
     "display": {
         "name": "酷狗音乐",
         "label": "KUGOU",
-        "detail": "标准版 / 概念版 · 搜索 · 收藏 · 评论 · 播放",
+        "detail": "标准版 / 概念版 · 搜索 · 收藏 · 评论 · 播放（MUSE 修复版：登录凭据 / 多源回退 / 限流映射）",
         "sessionLabel": "KUGOU SESSION",
         "archiveIdPrefix": "KUGOU ID / ",
         "order": 3,
@@ -402,7 +402,7 @@
         "likedState": true
     },
     "cache": {
-        "version": "2.0.10-1",
+        "version": "2.1.2-muse-1",
         "ttlByOperation": {
             "songs": 86400,
             "wiki": 86400,

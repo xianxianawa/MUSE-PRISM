@@ -35,6 +35,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.muse.core.database.entity.SongEntity
 import com.muse.core.design.BaColors
 import com.muse.core.design.MuseSpacing
 import com.muse.core.design.component.BaButton
@@ -63,11 +64,15 @@ import kotlinx.coroutines.delay
  * 「本地歌曲」SongRow 列表（序号 / 来源 / 时长 / 当前曲目指示）。
  *
  * 背景由根容器 `MuseApp` 统一绘制，本页不铺底色；扫描与播放逻辑仍由 [LibraryViewModel] 负责。
+ *
+ * 行数据类型是 Room 的 [SongEntity]（不是 core:model 的 Song），所以 [onAddToQueue] 以 SongEntity 回调，
+ * 接线方可直接按 `song.key` 交给队列逻辑（避免 `local:imported:` 键在转 Song 时丢失）。
  */
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
     onBack: (() -> Unit)? = null,
+    onAddToQueue: ((SongEntity) -> Unit)? = null,
 ) {
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -267,6 +272,7 @@ fun LibraryScreen(
                             badgeKind = BadgeKind.SOURCE,
                             index = index + 1,
                             durationText = formatDuration(song.durationMs),
+                            onAddToQueue = onAddToQueue?.let { add -> { add(song) } },
                         )
                     }
                 }

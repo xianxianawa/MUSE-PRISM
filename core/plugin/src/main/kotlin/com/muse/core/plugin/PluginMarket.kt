@@ -187,19 +187,22 @@ class PluginMarket @Inject constructor(
 
     companion object {
         /**
-         * 默认市场地址：MUSE 自建插件市场（本仓库 `market/index-v3.json`，版本化文件名用于避开 jsDelivr
+         * 默认市场地址：MUSE 自建插件市场（本仓库 `market/index-v4.json`，版本化文件名用于避开 jsDelivr
          * 对 @main 分支的旧缓存），走 gcore jsDelivr（国内通常可达、加载快）。
-         * 内容：MUSE 官方插件（塞壬唱片 msr / QQ 音乐 qqmusic；netease、kugou 同 id 由 Rhine 更高版本覆盖）
-         * + Rhine 插件市场 MIT 插件的镜像（netease / qq / kugou / bodian / bilibili / rymusic）。
+         * 内容：MUSE 官方插件 msr + Rhine 插件市场 MIT 插件的镜像（netease / qq / kugou / bodian / bilibili / rymusic），
+         * 其中 bilibili / kugou / bodian / msr 是 MUSE 修复版（`market-overrides/`）。
          * 每个条目带 `package` 附件，整体下载 + sha256 校验；兼容性预筛读 `market/plugins/<id>/manifest.json`。
          */
-        const val DEFAULT_INDEX_URL = "https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v3.json"
-        /** 默认地址不可达时的候选：其余 jsDelivr 节点 → GitHub raw → 最后兜底回 Rhine 官方市场 */
+        const val DEFAULT_INDEX_URL = "https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v4.json"
+        /**
+         * 默认地址不可达时的候选：其余 jsDelivr 节点 → GitHub raw。
+         * 不再兜底回 Rhine 官方市场：否则新装用户会在我们市场不可达时拿到上游旧版插件（含 B 站 1.9.1 的 412/403 问题）。
+         * 自定义市场地址仍可手动填 Rhine 官方地址。
+         */
         val MIRROR_INDEX_URLS = listOf(
-            "https://testingcf.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v3.json",
-            "https://fastly.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v3.json",
-            "https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index-v3.json",
-            "https://gcore.jsdelivr.net/gh/Rhine-Music-Database/Rhine-Plugin-Market@main/index.json",
+            "https://testingcf.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v4.json",
+            "https://fastly.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v4.json",
+            "https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index-v4.json",
         )
         private const val TIMEOUT_MS = 15_000
         /** 预取 manifest 的超时：失败只影响预筛结论（按钮照常可点，点下去仍走安装器的完整校验） */

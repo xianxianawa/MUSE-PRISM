@@ -126,6 +126,43 @@ class OnlinePlaybackController @Inject constructor(
     }
 
     /**
+     * 供「我的收藏」这类混合队列（本地文件 + 在线歌曲）的懒解析队列使用：
+     * 开始新一轮外部播放，并作废其它仍在后台补队列的旧任务（切换平台/重新点歌时也会让旧任务失效）。
+     */
+    fun beginExternalPlay(): Long = playGeneration.incrementAndGet()
+
+    /** 某轮播放是否仍是最新（旧播放的后台补队列应停止） */
+    fun isCurrentPlay(generation: Long): Boolean = playGeneration.get() == generation
+
+    /**
+     * 把一首歌加入当前播放队列末尾（列表行上的「加入播放列表」入口）。
+     * 只解析这一首；当前队列为空时直接开始播放它，避免加入后没有任何反馈。
+     */
+    fun addToQueue(song: Song, onResult: (String) -> Unit) {
+        scope.launch {
+            try {
+                val epoch = playerController.queueEpoch.value
+                val item = resolveItem(song)
+                if (playerController.queueEpoch.value != epoch) {
+                    onResult("播放列表已切换，未加入，请重试")
+                    return@launch
+                }
+                if (playerController.state.value.queueSize == 0) {
+                    playerController.playQueue(listOf(item), startIndex = 0)
+                    onResult("已开始播放：${song.title}")
+                } else {
+                    playerController.appendToQueue(item)
+                    onResult("已加入播放列表：${song.title}")
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onResult("加入播放列表失败：${describeProviderError(e, song.title)}")
+            }
+        }
+    }
+
+    /**
      * 播放一组在线歌曲（专辑曲目 / 歌单曲目 / 搜索结果单曲），替换队列并从 [startIndex] 开始。
      * 全部解析完才 playQueue：任何一首解析失败则整体失败并提示（不留下半截队列）。
      */
@@ -133,13 +170,14 @@ class OnlinePlaybackController @Inject constructor(
         if (songs.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
         val generation = playGeneration.incrementAndGet()
+        val epoch = playerController.queueEpoch.value
         _state.value = OnlinePlaybackState(resolving = resolvingKey ?: songs[safeIndex].ref.key)
         scope.launch {
             try {
                 val items: List<MediaItem> = coroutineScope {
                     songs.map { song -> async { resolveItem(song) } }.awaitAll()
                 }
-                if (playGeneration.get() != generation) return@launch
+                if (playGeneration.get() != generation || playerController.queueEpoch.value != epoch) return@launch
                 playerController.playQueue(items, startIndex = safeIndex)
                 _state.value = OnlinePlaybackState(
                     notice = if (items[safeIndex].mediaMetadata.extras?.getBoolean(EXTRA_ALTERNATIVE_SOURCE) == true) {
@@ -170,6 +208,7 @@ class OnlinePlaybackController @Inject constructor(
         if (songs.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
         val generation = playGeneration.incrementAndGet()
+        val epochBefore = playerController.queueEpoch.value
         _state.value = OnlinePlaybackState(resolving = resolvingKey ?: songs[safeIndex].ref.key)
         scope.launch {
             val skipped = mutableListOf<Pair<Song, Throwable>>()
@@ -185,39 +224,84 @@ class OnlinePlaybackController @Inject constructor(
                 }
                 return@launch
             }
-            if (playGeneration.get() != generation) return@launch
+            if (playGeneration.get() != generation || playerController.queueEpoch.value != epochBefore) return@launch
             playerController.playQueue(listOf(firstItem), startIndex = 0)
+            val epoch = playerController.queueEpoch.value
+            var afterCursor = safeIndex + 1
+            var beforeCursor = safeIndex - 1
             _state.value = OnlinePlaybackState(
                 notice = if (firstItem.mediaMetadata.extras?.getBoolean(EXTRA_ALTERNATIVE_SOURCE) == true) {
                     "正在使用替代音源播放"
                 } else null,
             )
 
-            // 2) 后台补队列：之后的曲目按原顺序 append；之前的曲目倒序 prepend（插到队首，最终顺序与原列表一致）
-            for (index in (safeIndex + 1) until songs.size) {
-                when (val r = appendOne(songs[index], generation, prepend = false)) {
-                    is AppendResult.Appended -> Unit
-                    is AppendResult.Skipped -> skipped += songs[index] to r.error
-                    is AppendResult.Stopped -> {
-                        if (playGeneration.get() == generation) _state.update { it.copy(notice = appendStoppedNotice(r.error)) }
-                        return@launch
+            suspend fun appendAhead(limit: Int): Boolean {
+                var count = 0
+                while (count < limit && afterCursor < songs.size) {
+                    val index = afterCursor
+                    when (val r = appendOne(songs[index], generation, epoch, prepend = false)) {
+                        is AppendResult.Appended -> { afterCursor = index + 1; count += 1 }
+                        is AppendResult.Skipped -> {
+                            skipped += songs[index] to r.error
+                            afterCursor = index + 1
+                            count += 1
+                        }
+                        is AppendResult.Stopped -> {
+                            if (playGeneration.get() == generation && playerController.queueEpoch.value == epoch) {
+                                _state.update { it.copy(notice = appendStoppedNotice(r.error)) }
+                            }
+                            return false
+                        }
+                        AppendResult.Cancelled -> return false
                     }
-                    AppendResult.Cancelled -> return@launch
                 }
+                return playGeneration.get() == generation && playerController.queueEpoch.value == epoch
             }
-            for (index in (safeIndex - 1) downTo 0) {
-                when (val r = appendOne(songs[index], generation, prepend = true)) {
-                    is AppendResult.Appended -> Unit
-                    is AppendResult.Skipped -> skipped += songs[index] to r.error
-                    is AppendResult.Stopped -> {
-                        if (playGeneration.get() == generation) _state.update { it.copy(notice = appendStoppedNotice(r.error)) }
-                        return@launch
+
+            suspend fun prependBehind(limit: Int): Boolean {
+                var count = 0
+                while (count < limit && beforeCursor >= 0) {
+                    val index = beforeCursor
+                    when (val r = appendOne(songs[index], generation, epoch, prepend = true)) {
+                        is AppendResult.Appended -> { beforeCursor = index - 1; count += 1 }
+                        is AppendResult.Skipped -> {
+                            skipped += songs[index] to r.error
+                            beforeCursor = index - 1
+                            count += 1
+                        }
+                        is AppendResult.Stopped -> {
+                            if (playGeneration.get() == generation && playerController.queueEpoch.value == epoch) {
+                                _state.update { it.copy(notice = appendStoppedNotice(r.error)) }
+                            }
+                            return false
+                        }
+                        AppendResult.Cancelled -> return false
                     }
-                    AppendResult.Cancelled -> return@launch
                 }
+                return playGeneration.get() == generation && playerController.queueEpoch.value == epoch
             }
-            if (skipped.isNotEmpty() && playGeneration.get() == generation) {
-                _state.update { it.copy(notice = skippedNotice(skipped)) }
+
+            // 2) 前瞻窗口：先只解析点的那首附近少量曲目（后 4 首、前 2 首），不再点一首就解析整张列表；
+            //    之后随播放推进（或用户按上一首/下一首）再逐批补队列，保证「播放全部」能连续播完。
+            if (!appendAhead(LOOKAHEAD_AHEAD)) return@launch
+            if (!prependBehind(LOOKAHEAD_BEFORE)) return@launch
+            if (skipped.isNotEmpty()) _state.update { it.copy(notice = skippedNotice(skipped)) }
+
+            while (true) {
+                if (playGeneration.get() != generation || playerController.queueEpoch.value != epoch) return@launch
+                val st = playerController.state.value
+                if (afterCursor >= songs.size && beforeCursor < 0) {
+                    if (skipped.isNotEmpty()) _state.update { it.copy(notice = skippedNotice(skipped)) }
+                    return@launch
+                }
+                if (afterCursor < songs.size && st.queueIndex >= st.queueSize - REFILL_WHEN_LEFT) {
+                    if (!appendAhead(LOOKAHEAD_AHEAD)) return@launch
+                    if (skipped.isNotEmpty()) _state.update { it.copy(notice = skippedNotice(skipped)) }
+                } else if (beforeCursor >= 0 && st.queueIndex <= BACKFILL_WHEN_INDEX) {
+                    if (!prependBehind(LOOKAHEAD_BEFORE)) return@launch
+                    if (skipped.isNotEmpty()) _state.update { it.copy(notice = skippedNotice(skipped)) }
+                }
+                delay(QUEUE_POLL_MS)
             }
         }
     }
@@ -230,13 +314,13 @@ class OnlinePlaybackController @Inject constructor(
     }
 
     /** 解析一首歌并补进当前队列；限流时只受控重试一次 */
-    private suspend fun appendOne(song: Song, generation: Long, prepend: Boolean): AppendResult {
+    private suspend fun appendOne(song: Song, generation: Long, epoch: Long, prepend: Boolean): AppendResult {
         var rateLimitRetried = false
         while (true) {
-            if (playGeneration.get() != generation) return AppendResult.Cancelled
+            if (playGeneration.get() != generation || playerController.queueEpoch.value != epoch) return AppendResult.Cancelled
             try {
                 val item = resolveItem(song)
-                if (playGeneration.get() != generation) return AppendResult.Cancelled
+                if (playGeneration.get() != generation || playerController.queueEpoch.value != epoch) return AppendResult.Cancelled
                 if (prepend) playerController.prependToQueue(item) else playerController.appendToQueue(item)
                 return AppendResult.Appended
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -273,6 +357,7 @@ class OnlinePlaybackController @Inject constructor(
         if (songs.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
         val generation = playGeneration.incrementAndGet()
+        val epoch = playerController.queueEpoch.value
         _state.value = OnlinePlaybackState(resolving = songs[safeIndex].ref.key)
         scope.launch {
             val resolved = mutableListOf<Pair<Int, MediaItem>>()
@@ -289,7 +374,7 @@ class OnlinePlaybackController @Inject constructor(
             }
             // 用户点的那首播不了（VIP / 会员 / 无音源）：明确提示，不静默跳到下一首
             val clickedFailure = skippedSongs.firstOrNull { it.first.ref.key == songs[safeIndex].ref.key }
-            if (playGeneration.get() != generation) return@launch
+            if (playGeneration.get() != generation || playerController.queueEpoch.value != epoch) return@launch
             if (clickedFailure != null) {
                 _state.value = OnlinePlaybackState(
                     error = describeProviderError(clickedFailure.second, clickedFailure.first.title),
@@ -363,6 +448,13 @@ class OnlinePlaybackController @Inject constructor(
         const val RESOLVE_TIMEOUT_MS = 15_000L
         /** 后台补队列遇到限流时的单次退避（只重试一次，避免加重风控） */
         const val RATE_LIMIT_BACKOFF_MS = 3_000L
+        /** 懒解析前瞻窗口：点歌后只预解析后面几首、前面几首，其余随播放推进逐批补 */
+        const val LOOKAHEAD_AHEAD = 4
+        const val LOOKAHEAD_BEFORE = 2
+        /** 距离队尾还剩几首时补下一批；当前位置到队首 1 首以内时补前面的曲目 */
+        const val REFILL_WHEN_LEFT = 2
+        const val BACKFILL_WHEN_INDEX = 1
+        const val QUEUE_POLL_MS = 800L
         /** 会员 / 付费限制常见关键词（插件原始错误文案） */
         val MEMBERSHIP_KEYWORDS = listOf(
             "vip", "svip", "会员", "付费", "购买", "数字专辑", "试听", "仅限",

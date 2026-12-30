@@ -1,5 +1,5 @@
 diff --git a/plugins/bilibili/plugin.cjs b/plugins/bilibili/plugin.cjs
-index e1c43df..1065d18 100644
+index e1c43df..e2848d9 100644
 --- a/plugins/bilibili/plugin.cjs
 +++ b/plugins/bilibili/plugin.cjs
 @@ -1022,7 +1022,22 @@ async function requestCookie(host) {
@@ -333,3 +333,28 @@ index e1c43df..1065d18 100644
      return requestJson(`${API}${endpoint}${query ? '?' + query : ''}`, {
          host,
          userAgent: UA,
+@@ -2426,6 +2592,24 @@ async function categories() {
+ 
+ async function discover(host, tab, offset = 0, category) {
+     const start = Math.max(0, Math.floor(Number(offset) || 0));
++    // 「最新音乐」：B 站音乐区最新投稿（与热门榜不同）。发现页是多栏平铺，没有二级分区选择，
++    // 原「音乐分区」tab 在 MUSE 中会退化成与「音乐热门」同一份总榜，因此这里换成真正不同的最新投稿。
++    if (tab === 'latest') {
++        const key = 'newlist:3';
++        const { page } = resolveCursor(key, start, PAGE_SIZE);
++        const latest = await newlistPage(host, 3, page);
++        const raw = Array.isArray(latest.archives) ? latest.archives : [];
++        const items = raw.map(trackFromRanking).filter(Boolean);
++        const more = hasMore(raw.length, start + raw.length, latest.count, PAGE_SIZE);
++        advanceCursor(key, start, page, raw.length, more);
++        return {
++            items,
++            rawCount: raw.length,
++            total: latest.count,
++            more,
++            ...(items.length ? {} : { notice: '暂时没有获取到最新投稿' }),
++        };
++    }
+     if (tab === 'artists') {
+         const saved = loadUpList(host);
+         const slice = saved.slice(start, start + PAGE_SIZE);

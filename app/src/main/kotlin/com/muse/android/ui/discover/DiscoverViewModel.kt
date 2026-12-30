@@ -4,9 +4,13 @@ import androidx.lifecycle.viewModelScope
 import com.muse.android.platform.Platform
 import com.muse.android.platform.PlatformSession
 import com.muse.android.playback.OnlinePlaybackController
+import com.muse.core.model.Album
 import com.muse.core.model.NamedId
 import com.muse.core.model.Page
+import com.muse.core.model.Playlist
 import com.muse.core.model.ProviderError
+import com.muse.core.model.Song
+import com.muse.core.model.key
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -28,6 +32,12 @@ data class DiscoverSection(
     /** 状态文案："正在读取…" / "登录后查看每日推荐" / 错误消息 / "暂无内容" */
     val status: String? = null,
     val more: Boolean = false,
+    /** 正在加载下一页（「加载更多」） */
+    val loadingMore: Boolean = false,
+    /** 加载下一页失败的原因；保留已加载内容，可点「重试」 */
+    val loadMoreError: String? = null,
+    /** 已加载到第几页（用于下一页页码，避免插件过滤导致条目数不是整页时算错页） */
+    val pagesLoaded: Int = 0,
 )
 
 data class DiscoverUiState(
@@ -115,7 +125,9 @@ class DiscoverViewModel @Inject constructor(
     fun loadSection(sectionId: String) {
         sectionJobs.remove(sectionId)?.cancel()
         val gen = platformSession.generation.value
-        updateSection(sectionId) { it.copy(loading = true, failed = false, status = "正在读取…") }
+        updateSection(sectionId) {
+            it.copy(loading = true, failed = false, status = "正在读取…", loadingMore = false, loadMoreError = null, pagesLoaded = 0)
+        }
         sectionJobs[sectionId] = viewModelScope.launch {
             try {
                 val page: Page<Any> = withTimeout(SECTION_TIMEOUT_MS) {
@@ -128,6 +140,9 @@ class DiscoverViewModel @Inject constructor(
                         loading = false,
                         failed = false,
                         more = page.more,
+                        loadingMore = false,
+                        loadMoreError = null,
+                        pagesLoaded = 1,
                         status = if (page.items.isEmpty()) "暂无内容" else null,
                     )
                 }
@@ -145,6 +160,51 @@ class DiscoverViewModel @Inject constructor(
 
     /** 下拉/点"更多"重新拉当前平台全部分区 */
     fun refresh() = loadSections()
+
+    /** 加载某个分区的下一页（发现页每个栏目 20 首，底部「加载更多」） */
+    fun loadMore(sectionId: String) {
+        val section = _ui.value.sections.firstOrNull { it.id == sectionId } ?: return
+        if (section.loading || section.loadingMore || !section.more) return
+        val gen = platformSession.generation.value
+        val nextPage = section.pagesLoaded.coerceAtLeast(1) + 1
+        updateSection(sectionId) { it.copy(loadingMore = true, loadMoreError = null) }
+        sectionJobs[sectionId] = viewModelScope.launch {
+            try {
+                val page: Page<Any> = withTimeout(SECTION_TIMEOUT_MS) {
+                    platformSession.discoverPageCurrent(sectionId, page = nextPage, pageSize = SECTION_PAGE_SIZE)
+                }
+                if (gen != platformSession.generation.value) return@launch
+                updateSection(sectionId) {
+                    val merged = (it.items + page.items).distinctBy { item -> itemKey(item) }
+                    it.copy(
+                        items = merged,
+                        loadingMore = false,
+                        loadMoreError = null,
+                        failed = false,
+                        more = page.more,
+                        pagesLoaded = nextPage,
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen != platformSession.generation.value) return@launch
+                updateSection(sectionId) {
+                    it.copy(
+                        loadingMore = false,
+                        loadMoreError = (e as? ProviderError)?.message ?: e.message ?: "加载更多失败",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun itemKey(item: Any): String = when (item) {
+        is Song -> item.ref.key
+        is Album -> item.ref.key
+        is Playlist -> item.ref.key
+        else -> item.hashCode().toString()
+    }
 
     private fun updateSection(id: String, transform: (DiscoverSection) -> DiscoverSection) {
         _ui.update { state ->
