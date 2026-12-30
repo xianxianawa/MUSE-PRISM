@@ -502,3 +502,32 @@ QQ / 酷狗歌手页 · QQ / 酷狗歌曲详情（op 名错配）· QQ / 酷狗�
 | 手机 | vivo PD2339 覆盖安装成功（versionCode 2 / 0.1.1），启动正常、6 插件加载、0 FATAL |
 | GitHub | Release `v0.1.1` 发布（替代有缺陷的 v0.1.0）；v0.1.0 Release 与 tag 撤回 |
 | 签名/备份 | keystore 未变；备份包更新为含 v0.1.1 发布物与最新完整历史，三处（桌面 / OneDrive 文档 / D 盘）同步 |
+
+---
+
+## 17. 阶段十四 v0.1.2：默认只保留本地音乐，在线音源按需安装（2026-12-30）
+
+用户要求：APP 下载安装后不应自动安装音乐模块；只保留本地音乐，其余在线音源按需安装。
+
+### 17.1 改动
+
+| 项 | 结果 |
+|---|---|
+| 移除自动安装 | 删除 `BundledPluginInstaller`、`MuseApplication` 调用、`app/src/main/assets/bundled-plugins/`（6 个包约 4.2 MB）；APK 56.29 MB → **52.23 MB** |
+| 按需安装入口 | 插件市场指向 MUSE 自建市场（本仓库 `market/`），Android 可见 6 个：塞壬唱片 `msr 1.0.0`、网易云 `netease 2.1.9`、QQ 音乐 `qq 2.1.0`、酷狗 `kugou 2.1.1`、波点 `bodian 0.1.8`、哔哩哔哩 `bilibili 1.9.1`（rymusic 仅桌面平台自动隐藏）；点「安装」才下载安装到应用私有目录 |
+| 市场索引版本化 | 发现 jsDelivr 对 `@main/market/index.json` 有旧缓存（gcore/testingcf/fastly 仍返回含旧 `qqmusic` 的 8 条）；新增 `market/index-v2.json` 并让 App 默认读它（gcore → testingcf/fastly → raw → Rhine 兜底）；`scripts/build-muse-market.mjs` 同时输出 `index.json` + `index-v2.json`（`INDEX_VERSION = 2`，以后市场变动递增） |
+| 版本 | 0.1.2（versionCode 3） |
+| 文档 | README / CHANGELOG / THIRD_PARTY_NOTICES / 第三方审计：把「随 APK 内置 / 首次启动自动安装」全部改为「不随 APK 内置，插件市场按需安装」 |
+
+### 17.2 验证
+
+| 项 | 结果 |
+|---|---|
+| 模拟器全新安装（debug） | 启动日志 `worker ready: plugins:[]`，**无任何自动安装**；音乐来源 `PLATFORMS / 1` 仅本地音乐；插件管理 `INSTALLED / 0` |
+| 市场加载 | 默认地址 `gcore .../market/index-v2.json` → 「已载 6 个插件」，首条塞壬唱片 1.0.0（安装），网易云 2.1.9 / QQ 音乐 2.1.0 / 酷狗 2.1.1 / 波点 0.1.8 / 哔哩哔哩 1.9.1 均可安装；无旧 qqmusic 重复项 |
+| 按需安装 | 点塞壬唱片「安装」→ 显示「已安装 1.0.0 / 重新安装」，日志 `MUSE-NODE loaded msr 1.0.0` |
+| 构建 | `gradlew test` 全过；v0.1.2 Release **52.23 MB**（54,772,243 B），SHA-256 `084A1E49EFE49C544EBAFC2134A8E10FD72962D1A878DF6E320515761BB8E261`，`CN=MUSE-PRISM` 签名校验通过 |
+
+### 17.3 发布
+
+GitHub Release `v0.1.2`（替代 v0.1.1 并撤回 v0.1.1）；手机覆盖升级 v0.1.2（已有插件与设置保留）；三处备份同步更新为 v0.1.2 发布物 + 最新 git bundle。
