@@ -432,3 +432,15 @@ QQ / 酷狗歌手页 · QQ / 酷狗歌曲详情（op 名错配）· QQ / 酷狗�
 - 主许可证 MIT；`THIRD_PARTY_NOTICES.md` 保留各组件声明与 LGPL-3.0 合规说明；公开仓库即提供网易云插件源码、lockfile 与构建脚本，满足 LGPL「可重新链接」的源码可得性。
 - README 更新：个人项目「不分发、不上架」→「不上架应用商店；源码以 MIT 公开，Releases APK 为作者自签名供自行安装体验」。
 - 发布前仍建议：作废旧测试凭据（`plugins/netease/.test-credentials.json` 等，已被 gitignore 不会入库）；LGPL 方案按公开源码 + 独立 `.museplugin` 执行。
+
+### 15.4 发布结果（2026-12-30）
+
+| 项 | 结果 |
+|---|---|
+| 仓库 | https://github.com/xianxianawa/MUSE-PRISM（Public，默认分支 `main`，500 文件） |
+| Release | https://github.com/xianxianawa/MUSE-PRISM/releases/tag/v0.1.0 |
+| 附件 | `MUSE-PRISM-v0.1.0.apk`（54,755,859 B）+ `SHA256SUMS.txt`；GitHub 计算的 sha256 与本地一致（`12057c3b…`） |
+| 校验 | 远端文件树复核：无 screenshots、无环境审计、无凭据 / keystore / node_modules；`git ls-remote` 仅 `main` + `v0.1.0`（`master` 未推送） |
+| 标签 | topics: android / blue-archive / jetpack-compose / kotlin / media3 / music-player |
+| 本地 | `main` 追踪 `origin/main`；`master`（59 提交完整历史）仅本地保留作备份 |
+| 仍建议用户自查 | 作废测试凭据（`plugins/netease/.test-credentials.json` 等，已被 gitignore 不入库）；真机旧 debug 签名包需卸载后重装签名版；LGPL 依赖已通过公开仓库源码 + 独立 `.museplugin` 可替换形态满足要求 |
