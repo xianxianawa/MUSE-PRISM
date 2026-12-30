@@ -124,7 +124,8 @@ fun CollectSheet(
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            text = "${ui.platformName ?: "当前音源"} · 收藏会同步到平台账号（B 站即收藏夹）",
+            text = "${ui.platformName ?: "当前音源"} · 收藏会同步到平台账号" +
+                if (ui.platformId == "bilibili") "（B 站即收藏夹）" else "（平台自建歌单）",
             style = MaterialTheme.typography.bodySmall,
             color = BaColors.Muted,
         )

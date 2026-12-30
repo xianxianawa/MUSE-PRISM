@@ -20,10 +20,11 @@ import kotlinx.coroutines.launch
 
 /** 「收藏到收藏夹」弹层状态 */
 data class CollectUiState(
-    val loading: Boolean = true,
-    val songTitle: String? = null,
-    val platformName: String? = null,
-    val playlists: List<Playlist> = emptyList(),
+      val loading: Boolean = true,
+      val songTitle: String? = null,
+      val platformName: String? = null,
+      val platformId: String? = null,
+      val playlists: List<Playlist> = emptyList(),
     val busy: Boolean = false,
     val creating: Boolean = false,
     val error: String? = null,
@@ -68,27 +69,35 @@ class CollectViewModel @Inject constructor(
             durationMs = st.durationMs,
         )
         val provider = providerRegistry.get(pid)
-        _ui.value = CollectUiState(
-            loading = true,
-            songTitle = st.title ?: "未知曲目",
-            platformName = provider?.descriptor?.displayName ?: pid,
-        )
+          _ui.value = CollectUiState(
+              loading = true,
+              songTitle = st.title ?: "未知曲目",
+              platformName = provider?.descriptor?.displayName ?: pid,
+              platformId = pid,
+          )
         viewModelScope.launch {
             if (provider == null || !provider.capabilities.userPlaylists || !provider.capabilities.playlistWrite) {
                 _ui.update { it.copy(loading = false, error = "当前音源不支持收藏夹；登录支持收藏夹的音源（B 站 / 网易云 / QQ / 酷狗 / 波点）后再试") }
                 return@launch
             }
-            try {
-                val page = provider.userPlaylists()
-                val folders = page.items.filter { it.ref.kind == EntityKind.PLAYLIST }
-                _ui.update {
-                    it.copy(
-                        loading = false,
-                        playlists = folders,
-                        error = if (folders.isEmpty() && !page.notice.isNullOrBlank()) page.notice else null,
-                    )
-                }
-            } catch (e: CancellationException) {
+              try {
+                  val page = provider.userPlaylists()
+                  val folders = page.items.filter { it.ref.kind == EntityKind.PLAYLIST }
+                  var notice: String? = if (folders.isEmpty() && !page.notice.isNullOrBlank()) page.notice else null
+                  if (folders.isEmpty() && notice == null) {
+                      // 部分音源（波点 / QQ 等）未登录时返回空列表而不是抛错，这里补一次登录态判断，
+                      // 避免把「未登录」误显示成「还没有收藏夹」。
+                      val loggedIn = runCatching { provider.isLoggedIn() }.getOrDefault(true)
+                      if (!loggedIn) notice = "请先登录「${provider.descriptor.displayName}」后再收藏"
+                  }
+                  _ui.update {
+                      it.copy(
+                          loading = false,
+                          playlists = folders,
+                          error = notice,
+                      )
+                  }
+              } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _ui.update { it.copy(loading = false, error = describe(e)) }
