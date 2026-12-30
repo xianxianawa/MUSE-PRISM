@@ -34,8 +34,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -129,17 +131,18 @@ private val SeekThumbRadius = 9.dp
 
 /**
  * 全屏播放页（蔚蓝档案风格）：BaBackground 浅蓝底 + 斜切白卡大封面 + 藏青大标题 + BaTag 来源 +
- * 自绘 BA 进度条 + 青蓝圆形播放钮；顶栏为 ≡ 菜单（左）、中间留空、🔍 搜索 · ⚙ 设置 · 播放列表（右，
- * 带克制的待播数量徽标）。播放列表以自绘 BA 底部面板 [PlayQueueSheet] 展示，封面 / 歌词两种模式均可打开。
+ * 自绘 BA 进度条 + 青蓝圆形播放钮；顶栏为 ≡ 菜单 · 音量（左）、中间留空、🔍 搜索 · ⚙ 设置（右）。
+ * 底部控制栏左右各 2 个按钮围绕播放键对称：左「播放列表（带待播徽标）· 上一首」，右「下一首 · 播放模式」；
+ * 随机 / 列表循环 / 单曲循环 / 顺序播放合并进「播放模式」弹出菜单，不再各占一个按钮。
+ * 播放列表以自绘 BA 底部面板 [PlayQueueSheet] 展示，封面 / 歌词两种模式均可打开。
  * 歌词模式由 [lyricsContent] 占满剩余空间（顶部附一行轻量「下一首 / 播放列表」入口），底部仍保留进度与控制。
  *
  * @param lyricsContent 可选歌词内容；非空时顶栏显示封面/歌词切换按钮
  * @param qualityOptions 当前平台的音质档位（来自插件 manifest）；空 = 平台不暴露音质选择
  * @param currentQualityId 当前生效的档位 id；null = 插件默认档
  * @param onSelectQuality 用户选择档位；传 null 恢复默认
- * @param onPlayAt 播放列表：点选队列中非当前曲目跳转播放（索引对应 [PlayerUiState.queue]；
- *   当前曲点按只收起面板，不重置播放进度）
- * @param onRemoveFromQueue 播放列表：移除队列中非当前曲（索引对应 [PlayerUiState.queue]）
+ * @param onPlayAt 播放列表：点选非当前曲目（索引对应面板展示的列表；当前曲点按只收起面板，不重置播放进度）
+ * @param onRemoveFromQueue 播放列表：移除队列中非当前曲（索引对应面板展示的列表）
  */
 @Composable
 fun FullPlayer(
@@ -148,9 +151,9 @@ fun FullPlayer(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
-    onCycleRepeat: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    /** 「播放器优先」（ADR-031）：顶栏入口——菜单 / 搜索 / 设置 / 播放列表 */
+    /** 播放模式弹窗选择：shuffle = 是否随机；repeatMode = Player.REPEAT_MODE_* */
+    onSetPlayMode: (shuffle: Boolean, repeatMode: Int) -> Unit,
+    /** 「播放器优先」（ADR-031）：顶栏入口——菜单 / 音量 / 搜索 / 设置 */
     onOpenMenu: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -165,17 +168,21 @@ fun FullPlayer(
     isFavorite: Boolean = false,
     favoriteBusy: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
-    /** 播放列表：点选非当前曲目（队列索引）跳转播放；由 MuseApp 接到 PlayerController.playAt */
+    /** 收藏到收藏夹（打开平台收藏夹列表 / 新建收藏夹）；null 时隐藏入口（当前音源不支持） */
+    onOpenCollect: (() -> Unit)? = null,
+    /** 播放列表：点选非当前曲目跳转播放；由 MuseApp 接到 AppViewModel.onQueuePlayAt */
     onPlayAt: (Int) -> Unit = {},
-    /** 播放列表：移除队列中非当前曲（队列索引）；由 MuseApp 接到 PlayerController.removeQueueItem */
+    /** 播放列表：移除队列中非当前曲；由 MuseApp 接到 AppViewModel.onQueueRemoveAt */
     onRemoveFromQueue: (Int) -> Unit = {},
 ) {
     var showLyrics by remember { mutableStateOf(false) }
     val lyrics = lyricsContent
-    // 播放列表面板开关 + 顶部入口/歌词入口所需的轻量派生信息（都直接来自 PlayerUiState.queue）
+    // 播放列表面板开关 + 底部入口/歌词入口所需的轻量派生信息。
+    // 选中歌单时 state.plan 是整张歌单（含未解析曲目），优先展示它；否则展示播放器实际队列。
     var queueOpen by remember { mutableStateOf(false) }
-    val queue = state.queue
-    val currentQueueIndex = state.queueIndex.takeIf { it in queue.indices }
+    val usePlan = state.plan.isNotEmpty() && state.planIndex in state.plan.indices
+    val queue = if (usePlan) state.plan else state.queue
+    val currentQueueIndex = (if (usePlan) state.planIndex else state.queueIndex).takeIf { it in queue.indices }
     val pendingQueueCount = currentQueueIndex?.let { (queue.size - it - 1).coerceAtLeast(0) } ?: 0
     // 队列顺序只在非随机时等于实际播放顺序；随机播放时不给「下一首」标注，避免误导
     val nextQueueEntry = if (!state.shuffle && currentQueueIndex != null) {
@@ -238,6 +245,10 @@ fun FullPlayer(
                     style = BaButtonStyle.White,
                     tint = BaColors.Navy,
                 )
+                Spacer(Modifier.width(8.dp))
+                // 音量从底部控制栏挪到顶栏左侧：底部只留「播放列表 / 上一首 | 播放 | 下一首 / 播放模式」5 个按钮，
+                // 左右各 2 个对称、不再紧凑；顶栏也变成左 2 右 2
+                VolumeButton(openBelow = true)
                 // 中间留空（按用户反馈不放品牌标志），撑开让左右按钮贴边
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -254,12 +265,6 @@ fun FullPlayer(
                         contentDescription = "设置",
                         style = BaButtonStyle.White,
                         tint = BaColors.Navy,
-                    )
-                    // 播放列表入口：封面 / 歌词模式共用；放在最右（拇指易达），角标只显示待播数量
-                    QueueIconButton(
-                        pendingCount = pendingQueueCount,
-                        active = queueOpen,
-                        onClick = { queueOpen = true },
                     )
                 }
             }
@@ -320,6 +325,7 @@ fun FullPlayer(
                 isFavorite = isFavorite,
                 favoriteBusy = favoriteBusy,
                 onToggleFavorite = onToggleFavorite,
+                onOpenCollect = onOpenCollect,
             )
             }
 
@@ -369,11 +375,12 @@ fun FullPlayer(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PlayerIconButton(
-                        icon = if (state.shuffle) Icons.Rounded.ShuffleOn else Icons.Rounded.Shuffle,
-                        contentDescription = "随机",
-                        onClick = onToggleShuffle,
-                        active = state.shuffle,
+                    // 播放列表入口放在底部控制栏最左：左侧「播放列表 / 随机 / 上一首」与右侧「下一首 / 循环 / 音量」
+                    // 各 3 个，围绕中间播放键左右对称（按用户反馈从右上角挪下来）
+                    QueueIconButton(
+                        pendingCount = pendingQueueCount,
+                        active = queueOpen,
+                        onClick = { queueOpen = true },
                     )
                     PlayerIconButton(
                         icon = Icons.Rounded.SkipPrevious,
@@ -390,16 +397,12 @@ fun FullPlayer(
                         enabled = state.hasNext,
                         iconSize = 30.dp,
                     )
-                    PlayerIconButton(
-                        icon = when (state.repeatMode) {
-                            Player.REPEAT_MODE_ONE -> Icons.Rounded.RepeatOne
-                            else -> Icons.Rounded.Repeat
-                        },
-                        contentDescription = "循环",
-                        onClick = onCycleRepeat,
-                        active = state.repeatMode != Player.REPEAT_MODE_OFF,
+                    // 随机 / 列表循环 / 单曲循环 / 顺序播放 合并成一个「播放模式」按钮 + 弹出菜单
+                    PlayModeButton(
+                        shuffle = state.shuffle,
+                        repeatMode = state.repeatMode,
+                        onSelect = onSetPlayMode,
                     )
-                    VolumeButton()
                 }
             }
         }
@@ -408,6 +411,9 @@ fun FullPlayer(
         PlayQueueSheet(
             visible = queueOpen,
             state = state,
+            queue = queue,
+            currentIndex = currentQueueIndex,
+            resolvedKeys = if (usePlan) state.resolvedKeys else null,
             onDismiss = { queueOpen = false },
             onPlayAt = { index ->
                 onPlayAt(index)
@@ -577,12 +583,129 @@ private fun LyricsQueueEntry(
     }
 }
 
+/** 四种播放模式（合并成一个入口）：顺序 / 列表循环 / 单曲循环 / 随机；随机模式同时开启列表循环，避免播完随机队列就停 */
+private enum class PlayModeOption(
+    val label: String,
+    val icon: ImageVector,
+    val shuffle: Boolean,
+    val repeatMode: Int,
+) {
+    ORDER("顺序播放", Icons.Rounded.FormatListNumbered, false, Player.REPEAT_MODE_OFF),
+    REPEAT_ALL("列表循环", Icons.Rounded.Repeat, false, Player.REPEAT_MODE_ALL),
+    REPEAT_ONE("单曲循环", Icons.Rounded.RepeatOne, false, Player.REPEAT_MODE_ONE),
+    SHUFFLE("随机播放", Icons.Rounded.Shuffle, true, Player.REPEAT_MODE_ALL),
+}
+
+private fun playModeOf(shuffle: Boolean, repeatMode: Int): PlayModeOption = when {
+    shuffle -> PlayModeOption.SHUFFLE
+    repeatMode == Player.REPEAT_MODE_ONE -> PlayModeOption.REPEAT_ONE
+    repeatMode == Player.REPEAT_MODE_ALL -> PlayModeOption.REPEAT_ALL
+    else -> PlayModeOption.ORDER
+}
+
+private val PlayModeCardHeight = 248.dp
+
 /**
- * 音量按钮（控制行第 6 个钮）：点击在按钮上方弹出 BA 白卡，卡内是系统媒体音量滑动条；
- * 点卡片外任意处关闭。不再常驻占一行。
+ * 底部控制栏最右的「播放模式」按钮：图标显示当前模式，点击在按钮上方弹出 BA 白卡菜单，
+ * 把随机播放 / 列表循环 / 单曲循环 / 顺序播放放在一起直接选（不需要再分别点「随机」「循环」两个钮）。
  */
 @Composable
-private fun VolumeButton(modifier: Modifier = Modifier) {
+private fun PlayModeButton(
+    shuffle: Boolean,
+    repeatMode: Int,
+    onSelect: (Boolean, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var open by remember { mutableStateOf(false) }
+    val current = playModeOf(shuffle, repeatMode)
+    val popupOffset = with(LocalDensity.current) { IntOffset(0, -(PlayModeCardHeight + 8.dp).roundToPx()) }
+    Box(modifier = modifier) {
+        PlayerIconButton(
+            icon = current.icon,
+            contentDescription = "播放模式：${current.label}",
+            onClick = { open = !open },
+            active = open || current != PlayModeOption.ORDER,
+        )
+        if (open) {
+            Popup(
+                alignment = Alignment.TopCenter,
+                offset = popupOffset,
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                BaCard(
+                    modifier = Modifier
+                        .width(188.dp)
+                        .height(PlayModeCardHeight),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 8.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .height(14.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(BaColors.Cyan),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "播放模式",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = BaColors.Navy,
+                            )
+                        }
+                        PlayModeOption.entries.forEach { option ->
+                            val selected = option == current
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) BaColors.Pale else Color.Transparent)
+                                    .clickable {
+                                        onSelect(option.shuffle, option.repeatMode)
+                                        open = false
+                                    }
+                                    .padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = option.icon,
+                                    contentDescription = null,
+                                    tint = if (selected) BaColors.CyanDeep else BaColors.Navy,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    color = BaColors.Navy,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (selected) BaTag("当前", style = BaTagStyle.Cyan)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 音量按钮（已挪到顶栏左侧）：点击在按钮下方弹出 BA 白卡，卡内是系统媒体音量滑动条；
+ * 点卡片外任意处关闭。不再占据底部控制栏。
+ */
+@Composable
+private fun VolumeButton(modifier: Modifier = Modifier, openBelow: Boolean = false) {
     val context = LocalContext.current
     val audioManager = remember {
         context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
@@ -605,7 +728,9 @@ private fun VolumeButton(modifier: Modifier = Modifier) {
     val fraction = dragging ?: (current.toFloat() / max)
     val muted = current <= 0
     // 竖向音量卡固定在按钮上方 8dp：TopCenter 对齐后整体上移卡高 + 间距
-    val popupOffset = with(LocalDensity.current) { IntOffset(0, -(VolumeCardHeight + 8.dp).roundToPx()) }
+    val popupOffset = with(LocalDensity.current) {
+        if (openBelow) IntOffset(0, (44.dp + 8.dp).roundToPx()) else IntOffset(0, -(VolumeCardHeight + 8.dp).roundToPx())
+    }
     Box(modifier = modifier) {
         PlayerIconButton(
             icon = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
@@ -863,9 +988,10 @@ private fun TrackInfo(
     onSelectQuality: ((String?) -> Unit)? = null,
     favoriteAvailable: Boolean = false,
     isFavorite: Boolean = false,
-    favoriteBusy: Boolean = false,
-    onToggleFavorite: (() -> Unit)? = null,
-) {
+      favoriteBusy: Boolean = false,
+      onToggleFavorite: (() -> Unit)? = null,
+      onOpenCollect: (() -> Unit)? = null,
+  ) {
     var qualityDialogOpen by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
@@ -883,7 +1009,7 @@ private fun TrackInfo(
             )
             Spacer(Modifier.width(10.dp))
               Text(
-                  text = state.title ?: "未知曲目",
+                  text = state.title ?: if (state.restoring) "正在恢复上次播放…" else "未知曲目",
                   style = MaterialTheme.typography.headlineLarge,
                   fontWeight = FontWeight.ExtraBold,
                   color = BaColors.Navy,
@@ -893,20 +1019,33 @@ private fun TrackInfo(
                   modifier = Modifier.weight(1f),
               )
               // 红心收藏（仅支持 favoriteWrite 的平台显示；未登录点击会提示先登录）
-              if (favoriteAvailable && onToggleFavorite != null) {
-                  Spacer(Modifier.width(6.dp))
-                  BaIconButton(
+                if (favoriteAvailable && onToggleFavorite != null) {
+                    Spacer(Modifier.width(6.dp))
+                    BaIconButton(
                       onClick = onToggleFavorite,
                       icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                       contentDescription = if (isFavorite) "取消收藏" else "收藏",
                       enabled = !favoriteBusy,
                       style = BaButtonStyle.White,
                       tint = if (isFavorite) BaColors.Blue else BaColors.Icon,
-                      active = isFavorite,
-                  )
+                        active = isFavorite,
+                    )
+                }
+                // 收藏到收藏夹（B 站收藏夹 / 网易云等用户歌单）：与红心分开，点开可选收藏夹或新建
+                if (onOpenCollect != null) {
+                    Spacer(Modifier.width(6.dp))
+                    BaIconButton(
+                        onClick = onOpenCollect,
+                        icon = Icons.Rounded.CreateNewFolder,
+                        contentDescription = "收藏到收藏夹",
+                        style = BaButtonStyle.White,
+                        tint = BaColors.Icon,
+                    )
+                }
               }
-          }
-        val artist = state.artist
+        // 冷启动时在线插件要十几秒才加载完，期间显示恢复提示而不是「未知曲目」，避免以为记忆丢了
+        val artist = state.artist?.takeIf { it.isNotBlank() }
+            ?: if (state.restoring) "正在重新连接音源与上次歌单，请稍候…" else null
         if (!artist.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))
             Text(

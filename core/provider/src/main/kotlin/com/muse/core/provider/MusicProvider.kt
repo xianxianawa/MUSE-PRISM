@@ -124,8 +124,12 @@ interface MusicProvider {
     suspend fun likedSongs(page: Int, pageSize: Int): Page<Song> = throw ProviderError.Unsupported("likedSongs")
     suspend fun likeSong(songRef: com.muse.core.model.EntityRef, like: Boolean): Unit =
         throw ProviderError.Unsupported("likeSong")
+    /** 平台侧是否已喜欢 / 已收藏这首歌；null = 未知（未登录 / 平台不支持查询） */
+    suspend fun likedState(songRef: com.muse.core.model.EntityRef): Boolean? = null
     suspend fun addToPlaylist(playlistRef: com.muse.core.model.EntityRef, songRefs: List<com.muse.core.model.EntityRef>): Unit =
         throw ProviderError.Unsupported("addToPlaylist")
+    /** 新建一个用户歌单 / 收藏夹（B 站收藏夹、网易云 / QQ / 酷狗 / 波点自建歌单）；返回新歌单 */
+    suspend fun createPlaylist(name: String): Playlist = throw ProviderError.Unsupported("createPlaylist")
 
     // ---- 便捷 ----
     val id: String get() = descriptor.id

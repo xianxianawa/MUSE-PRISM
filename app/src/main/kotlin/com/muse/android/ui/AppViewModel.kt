@@ -12,6 +12,7 @@ import com.muse.android.prefs.FavoritesRepository
 import com.muse.android.prefs.SettingsRepository
 import com.muse.core.database.dao.SongDao
 import com.muse.core.database.entity.SongEntity
+import com.muse.core.database.entity.toEntity
 import com.muse.core.design.ThemeMode
 import com.muse.core.model.EntityKind
 import com.muse.core.model.EntityRef
@@ -20,6 +21,8 @@ import com.muse.core.model.QualityOption
 import com.muse.core.model.Song
 import com.muse.core.model.key
 import com.muse.core.player.PlayerController
+import com.muse.core.player.QueueManager
+import com.muse.core.player.QueueEntry
 import com.muse.core.player.local.LocalLibraryScanner
 import com.muse.core.provider.ProviderRegistry
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -35,6 +38,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -45,15 +49,24 @@ class AppViewModel @Inject constructor(
     private val providerRegistry: ProviderRegistry,
     private val playerController: PlayerController,
     private val favoritesRepository: FavoritesRepository,
-    private val songDao: SongDao,
-    private val localScanner: LocalLibraryScanner,
-    private val onlinePlayback: OnlinePlaybackController,
-) : ViewModel() {
+      private val songDao: SongDao,
+      private val localScanner: LocalLibraryScanner,
+      private val onlinePlayback: OnlinePlaybackController,
+      private val queueManager: QueueManager,
+  ) : ViewModel() {
 
     init {
         // 切换平台时停掉「我的收藏」的后台补队列任务（队列已被 PlatformSession 清空）
         viewModelScope.launch {
             platformSession.generation.drop(1).collect { favoritesPlayJob?.cancel() }
+        }
+        // 当前曲目变化时查询平台侧「是否已喜欢 / 已收藏」，让红心与平台状态对齐
+        // （在平台 App 里点过喜欢的歌，回到这里播放时红心也会亮）
+        viewModelScope.launch {
+            playerController.state
+                .map { it.currentKey to it.providerId }
+                .distinctUntilChanged()
+                .collect { refreshPlatformLiked() }
         }
     }
 
@@ -105,6 +118,11 @@ class AppViewModel @Inject constructor(
     private val _favoriteMessage = MutableStateFlow<String?>(null)
     val favoriteMessage: StateFlow<String?> = _favoriteMessage.asStateFlow()
 
+    /** 平台侧已喜欢 / 已收藏的歌曲（key → true/false）；仅当前音源查询，用于红心点亮 */
+    private val _platformLiked = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val platformLiked: StateFlow<Map<String, Boolean>> = _platformLiked.asStateFlow()
+    private var likedQueryJob: Job? = null
+
     private val _queueMessage = MutableStateFlow<String?>(null)
     val queueMessage: StateFlow<String?> = _queueMessage.asStateFlow()
 
@@ -116,6 +134,26 @@ class AppViewModel @Inject constructor(
 
     fun clearFavoriteMessage() {
         _favoriteMessage.value = null
+    }
+
+    /** 重新查询当前歌曲在平台侧是否已喜欢 / 已收藏（切歌、回到前台、收藏夹操作后调用） */
+    fun refreshPlatformLiked() {
+        val st = playerController.state.value
+        val key = st.currentKey ?: return
+        val pid = st.providerId ?: key.substringBefore(':')
+        val provider = providerRegistry.get(pid) ?: return
+        if (!provider.capabilities.favoriteWrite) return
+        likedQueryJob?.cancel()
+        likedQueryJob = viewModelScope.launch {
+            val liked = runCatching {
+                provider.likedState(EntityRef(pid, EntityKind.SONG, key.substringAfterLast(':')))
+            }.getOrNull() ?: return@launch
+            _platformLiked.update { current ->
+                // 只保留最近 200 首，避免长期使用无限增长
+                val updated = current + (key to liked)
+                if (updated.size > 200) updated.entries.toList().takeLast(160).associate { it.key to it.value } else updated
+            }
+        }
     }
 
     /** 该平台是否有平台级「我的歌单 / 我喜欢的音乐」（塞壬唱片、本地音乐为 false） */
@@ -137,7 +175,8 @@ class AppViewModel @Inject constructor(
             _favoriteMessage.value = "还没有播放歌曲"
             return
         }
-        val wasFavorite = favorites.value.any { it.key == key }
+        // 本机红心 或 平台已喜欢（在平台 App 里点过红心 / 收藏到任一收藏夹）都算已喜欢
+        val wasFavorite = favorites.value.any { it.key == key } || _platformLiked.value[key] == true
         val target = !wasFavorite
         val pid = st.providerId ?: key.substringBefore(':')
         val remoteId = key.substringAfterLast(':')
@@ -153,10 +192,23 @@ class AppViewModel @Inject constructor(
         )
         viewModelScope.launch {
             favoritesRepository.setFavorite(favorite, target)
-            _favoriteMessage.value = if (target) "已收藏（红心）" else "已取消收藏"
             val provider = providerRegistry.get(pid)
-            if (provider != null && provider.capabilities.favoriteWrite) {
-                runCatching { provider.likeSong(EntityRef(pid, EntityKind.SONG, remoteId), target) }
+            if (provider == null || !provider.capabilities.favoriteWrite) {
+                _favoriteMessage.value = if (target) "已在本机收藏（当前音源不支持同步平台喜欢）" else "已取消收藏"
+                return@launch
+            }
+            val result = runCatching { provider.likeSong(EntityRef(pid, EntityKind.SONG, remoteId), target) }
+            if (result.isSuccess) {
+                _platformLiked.update { it + (key to target) }
+                val name = provider.descriptor.displayName
+                _favoriteMessage.value = if (target) "已收藏（红心）并同步到「$name」" else "已取消收藏并同步到「$name」"
+            } else {
+                val reason = result.exceptionOrNull()?.message ?: "请检查登录状态"
+                _favoriteMessage.value = if (target) {
+                    "已在本机收藏；平台同步失败：$reason"
+                } else {
+                    "已取消本机收藏；平台同步失败：$reason"
+                }
             }
         }
     }
@@ -172,6 +224,10 @@ class AppViewModel @Inject constructor(
         favoritesPlayJob?.cancel()
         val generation = onlinePlayback.beginExternalPlay()
         favoritesPlayJob = viewModelScope.launch {
+            // 把整份收藏的在线曲目元数据入库：重启恢复时队列快照只有前瞻窗口，需要按 key 反查完整收藏
+            runCatching {
+                songDao.upsertAll(list.filter { it.providerId != LocalLibraryScanner.PROVIDER_ID }.map { songOf(it).toEntity() })
+            }
             val first = try {
                 resolveFavorite(list[safeIndex])
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -187,6 +243,11 @@ class AppViewModel @Inject constructor(
             if (!onlinePlayback.isCurrentPlay(generation)) return@launch
             playerController.playQueue(listOf(first), startIndex = 0)
             val epoch = playerController.queueEpoch.value
+            // 记住完整收藏列表：播放器里只有前瞻窗口，重启恢复时靠它重建整份收藏的上下文
+            queueManager.setSource(list.map { it.key }, safeIndex, QueueManager.SOURCE_FAVORITES)
+            playerController.setQueuePlan(
+                list.map { QueueEntry(key = it.key, title = it.title, artist = it.artist, coverUrl = it.coverUrl) },
+            )
             val skipped = mutableListOf<String>()
             var stopMessage: String? = null
             var after = safeIndex + 1
@@ -278,6 +339,12 @@ class AppViewModel @Inject constructor(
         }
     }
 
+    /** 当前音源是否支持「收藏到收藏夹」（用户歌单能力 + 可写歌单；B 站 / 网易云 / QQ / 酷狗 / 波点 均支持） */
+    fun supportsFolderCollect(providerId: String?): Boolean {
+        val p = providerId?.let { providerRegistry.get(it) } ?: return false
+        return p.capabilities.userPlaylists && p.capabilities.playlistWrite
+    }
+
     /** 最近播放 / 本地曲库的行是 Room 的 SongEntity（保留 local:imported: 等原始 key） */
     fun addToQueue(entity: SongEntity) {
         if (entity.isLocal) {
@@ -317,11 +384,92 @@ class AppViewModel @Inject constructor(
             }
             if (playerController.state.value.queueSize == 0) {
                 playerController.playQueue(listOf(item), startIndex = 0)
+                queueManager.setSource(listOf(entity.key), 0, QueueManager.SOURCE_QUEUE)
                 _queueMessage.value = "已开始播放：$title"
             } else {
                 playerController.appendToQueue(item)
+                queueManager.appendSourceKey(entity.key)
+                playerController.appendPlanEntry(
+                    QueueEntry(key = entity.key, title = entity.title, artist = entity.artist, coverUrl = entity.coverUrl),
+                )
                 _queueMessage.value = "已加入播放列表：$title"
             }
+        }
+    }
+
+    /**
+     * 播放列表面板点选一首歌（索引对应面板当前展示的列表）：
+     * - 已在播放器的前瞻窗口里：直接跳转播放；
+     * - 属于来源歌单但尚未解析：按来源类型（在线歌单 / 我的收藏）从该位置重新起播并继续懒解析，
+     *   这样整张歌单在面板里都可见、可点，同时不违背「点一首只预解析附近几首」的限流策略。
+     */
+    fun onQueuePlayAt(index: Int) {
+        if (!playerController.hasPlan()) {
+            playerController.playAt(index)
+            return
+        }
+        val key = playerController.planKeyAt(index) ?: return
+        val queueIndex = playerController.findQueueIndexByKey(key)
+        if (queueIndex != null) {
+            playerController.playAt(queueIndex)
+            return
+        }
+        val keys = queueManager.sourceKeys()
+        val kind = queueManager.sourceKind()
+        viewModelScope.launch {
+            val byKey = HashMap<String, SongEntity>()
+            runCatching {
+                keys.chunked(300).forEach { chunk ->
+                    songDao.getByKeys(chunk).forEach { byKey[it.key] = it }
+                }
+            }
+            if (byKey[key] == null) {
+                _queueMessage.value = "无法播放：歌曲信息缺失，请重新选择歌单"
+                return@launch
+            }
+            when (kind) {
+                QueueManager.SOURCE_FAVORITES -> {
+                    val favs = keys.mapNotNull { k ->
+                        byKey[k]?.let { e ->
+                            FavoriteSong(
+                                key = e.key,
+                                providerId = e.providerId,
+                                title = e.title,
+                                artist = e.artist,
+                                album = e.album,
+                                coverUrl = e.coverUrl,
+                                durationMs = e.durationMs,
+                            )
+                        }
+                    }
+                    val target = favs.indexOfFirst { it.key == key }
+                    if (target >= 0) playFavorites(favs, target)
+                }
+                else -> {
+                    val songs = keys.mapNotNull { k -> byKey[k]?.let { e -> songOf(e) } }
+                    val target = songs.indexOfFirst { it.ref.key == key }
+                    if (target >= 0) {
+                        onlinePlayback.playProgressive(songs, startIndex = target, resolvingKey = key)
+                    } else {
+                        _queueMessage.value = "无法播放：歌曲信息缺失，请重新选择歌单"
+                    }
+                }
+            }
+        }
+    }
+
+    /** 播放列表面板移除一首歌：已解析的直接从播放器队列移除；未加载的暂不允许移除 */
+    fun onQueueRemoveAt(index: Int) {
+        if (!playerController.hasPlan()) {
+            playerController.removeQueueItem(index)
+            return
+        }
+        val key = playerController.planKeyAt(index) ?: return
+        val queueIndex = playerController.findQueueIndexByKey(key)
+        if (queueIndex != null) {
+            playerController.removeQueueItem(queueIndex)
+        } else {
+            _queueMessage.value = "这首歌还未加载，暂时不能移除"
         }
     }
 

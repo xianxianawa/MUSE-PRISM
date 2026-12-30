@@ -90,12 +90,23 @@ class PlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
+        // 划掉最近任务 / 系统回收前先保存会话：暂停态会被 stopSelf，播放态也可能随后被系统杀掉
+        if (player != null && player.mediaItemCount > 0) {
+            queueManager.persistSnapshot(player)
+            queueManager.flushSession()
+        }
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
             stopSelf()
         }
     }
 
     override fun onDestroy() {
+        mediaSession?.player?.let { player ->
+            if (player.mediaItemCount > 0) {
+                queueManager.persistSnapshot(player)
+                queueManager.flushSession()
+            }
+        }
         mediaSession?.player?.removeListener(errorRecoveryListener)
         mediaSession?.run {
             player.release()

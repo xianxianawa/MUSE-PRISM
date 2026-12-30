@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-MUSE·PRISM 包含以下第三方组件。版权归各自作者所有，按其原始许可证使用。本文件按许可证类型分组列出；完整许可证文本见各组件上游仓库。
+PRISM（原 MUSE·PRISM）包含以下第三方组件。版权归各自作者所有，按其原始许可证使用。本文件按许可证类型分组列出；完整许可证文本见各组件上游仓库。
 
 > 本文件由 `docs/MUSE_THIRD_PARTY_AUDIT.md` 驱动。修改依赖时请同步更新两处。
 
@@ -104,7 +104,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 - 经 `@neteasecloudmusicapienhanced/unblockmusic-utils` 0.4.6 传递引入，由 `@neteasecloudmusicapienhanced/api` 4.41.1 内置
 
 **LGPL-3.0 合规说明**：
-- 本组件以**独立 `.museplugin` 插件**形式分发与按需安装：插件不随 APK 内置，用户通过插件市场（本仓库 `market/`）或本地导入安装到应用私有插件目录，可随时替换 / 卸载，无需修改 APK；市场里的 `netease 2.1.9` 包内保留 `UnblockNeteaseMusic-COPYING*` 等声明，MUSE 旧版 `plugins/netease` 源码与构建脚本也在本仓库可自行打包
+- 本组件以**独立 `.museplugin` 插件**形式分发与按需安装：插件不随 APK 内置，用户通过插件市场（本仓库 `market/`）或本地导入安装到应用私有插件目录，可随时替换 / 卸载，无需修改 APK；市场里的 `netease 2.1.10` 包内保留 `UnblockNeteaseMusic-COPYING*` 等声明，PRISM 旧版 `plugins/netease` 源码与构建脚本也在本仓库可自行打包
 - 插件完整源码、`pnpm-lock.yaml` 与 `build.mjs` 均在本仓库 `plugins/netease/`，任何人可执行 `pnpm install && node scripts/build-plugin.mjs plugins/netease` 重新打包，以满足 LGPL 对「允许重新链接修改后版本」的要求
 - `plugin.cjs` 内保留了 LGPL banner 与版权声明
 - 许可证全文：https://www.gnu.org/licenses/lgpl-3.0.html
@@ -117,16 +117,28 @@ App 默认插件市场（本仓库 `market/`）镜像了 [Rhine-Music-Database/R
 
 | 插件包 | 版本 | 发布者（manifest） | 许可证 |
 |---|---|---|---|
-| `netease` | 2.1.9 | Rhine Lab | MIT（含 LGPL-3.0 的 UnblockNeteaseMusic 声明，随包保留） |
-| `qq` | 2.1.0 | Qoder local | MIT |
-| `kugou` | 2.1.1 | Rhine Lab | MIT（含 KuGouMusicApi 声明，随包保留） |
-| `bodian` | 0.1.8 | Rhine Lab | MIT |
-| `bilibili` | 1.9.2（MUSE 修复版） | Qoder local | MIT |
+| `msr` | 1.0.1（PRISM 官方） | PRISM | MIT |
+| `netease` | 2.1.10（PRISM 修复版） | Rhine Lab | MIT（含 LGPL-3.0 的 UnblockNeteaseMusic 声明，随包保留） |
+| `qq` | 2.1.1（PRISM 修复版） | Qoder local | MIT |
+| `kugou` | 2.1.2（PRISM 修复版） | Rhine Lab | MIT（含 KuGouMusicApi 声明，随包保留） |
+| `bodian` | 0.1.9（PRISM 修复版） | Rhine Lab | MIT |
+| `bilibili` | 1.9.3（PRISM 修复版） | Qoder local | MIT |
 | `rymusic` | 0.5.4 | Rhine Lab | MIT |
 
 MIT 许可证全文：https://opensource.org/licenses/MIT
 
-`bilibili 1.9.2` 是基于上游 `bilibili 1.9.1`（MIT，版权归原作者）的 MUSE 修改版，并合并了上游 PR #22（本地代理跟随 CDN 重定向，未合并时由 MUSE 先行集成）：补齐 `playurl` 风控参数、412 回退旧接口、Cookie 去重、放行新 CDN 域名并优先使用备用地址。修改版以独立 `.museplugin` 放在本仓库 `market-overrides/`（市场包 `market/packages/bilibili-1.9.2.museplugin`），保留原 `LICENSE`，完整补丁见 `market-overrides/bilibili-1.9.2-plugin.patch`，说明见 `market-overrides/README.md`。
+PRISM 修复版插件（独立 `.museplugin`，源码补丁与说明见 `market-overrides/` 与 `docs/plugin-audit/`，均保留原 `LICENSE` 且仍以 MIT 分发）：
+
+| 包 | 大小 | SHA-256 |
+|---|---:|---|
+| `bilibili-1.9.3.museplugin` | 35,190 | `38267e45b0c5f78fbd560ada802080062a0c88dda72a6e894af92162a1fce7c0` |
+| `kugou-2.1.2.museplugin` | 317,015 | `1228ea1f5c22bc1fe86a7eb17c2a9aba2bc5e57aa9dcca72d751a0e5cd10998a` |
+| `bodian-0.1.9.museplugin` | 30,120 | `6990ea7df260d4ec61a414e04ad2d3fae9ff238ba23eb2f8086f5dbe9089cabe` |
+| `msr-1.0.1.museplugin` | 6,918 | `3be53059b4c40c1851b629cfdbc77992ce6a21010e43180ab34d339114042b70` |
+| `netease-2.1.10.museplugin` | 3,198,253 | `e7a9cedf0db2caded5f538e9ede3408e82f4aa4bfb524d93a5aac2eef63df277` |
+| `qq-2.1.1.museplugin` | 715,349 | `365faad8f2d095a7445e2d3a3e1757f91703a151e9ac5f03c5cc8b213687b881` |
+
+`bilibili 1.9.3` 基于上游 `bilibili 1.9.1`（MIT，版权归原作者），合并上游 PR #22（本地代理跟随 CDN 重定向），并补齐 2026 `playurl` 风控参数、412 回退旧接口、Cookie 去重、放行新 CDN 域名并优先使用备用地址、发现页「最新音乐」；`kugou 2.1.2` 修多 CDN 主备 / 代理 token / 限流映射；`bodian 0.1.9` 修 VIP 无权限重试放大；`msr 1.0.1` 同步源码分页/缓存；`netease 2.1.10` 修二维码轮询与 429/401 错误映射、超大歌单补齐；`qq 2.1.1` 停用内嵌 3200 监听并修歌单元数据。另 `rhine-compat` 补齐 `credentials.inject`/`responseSecrets` 映射与 `addToPlaylist`/`createPlaylist`/`likedState` 等适配（PRISM 自身代码，MIT）。
 
 ---
 

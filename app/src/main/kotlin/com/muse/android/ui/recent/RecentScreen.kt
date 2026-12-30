@@ -43,10 +43,16 @@ fun RecentScreen(
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val player by viewModel.playerState.collectAsStateWithLifecycle()
+    val platform by viewModel.currentPlatform.collectAsStateWithLifecycle()
+    val platformName = platform?.let { viewModel.platformName(it.id) }
 
     BaBackground(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            MuseTopBar(title = "最近播放", subtitle = "RECENT · ${ui.recent.size}", onBack = onBack)
+            MuseTopBar(
+                title = "最近播放",
+                subtitle = "RECENT · ${platformName ?: "未选择音源"} · ${ui.recent.size}",
+                onBack = onBack,
+            )
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = MuseSpacing.xl),
@@ -73,7 +79,11 @@ fun RecentScreen(
                     item {
                         BaEmptyState(
                             title = "还没有播放记录",
-                            message = "搜一首歌播放后，会出现在这里。",
+                            message = if (platformName != null) {
+                                "在「$platformName」里播放歌曲后，会出现在这里；切换平台会显示对应平台的记录。"
+                            } else {
+                                "搜一首歌播放后，会出现在这里。"
+                            },
                             icon = Icons.Rounded.MusicNote,
                         )
                     }

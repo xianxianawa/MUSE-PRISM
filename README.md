@@ -1,24 +1,32 @@
-# MUSE · PRISM
+# PRISM
 
 **Your Music. Your Space.**
 
-MUSE 是一款以多音源整合为核心、采用蔚蓝档案（Blue Archive）风格视觉语言、统一音乐资料库和沉浸式播放器的 Android 音乐平台。
-核心播放器名为 **PRISM（棱镜）**——棱镜将一束光分解为光谱，象征音乐经由不同音源呈现出的丰富层次。
+PRISM（棱镜，原 MUSE·PRISM）是一款以多音源整合为核心、采用蔚蓝档案（Blue Archive）风格视觉语言、统一音乐资料库和沉浸式播放器的 Android 音乐平台。
+「棱镜」将一束光分解为光谱，象征音乐经由不同音源呈现出的丰富层次。
 
 > 项目仍处于早期开发阶段。当前里程碑进度见 `docs/MUSE_DEVELOPMENT_PLAN.md`。
-> 视觉规范见 `docs/MUSE_BA_DESIGN_SYSTEM.md`（浅蓝网格底 + 白卡青边 + 藏青文字 + 青蓝/黄操作面 + MUSE 光环标题标志）。
+> 视觉规范见 `docs/MUSE_BA_DESIGN_SYSTEM.md`（浅蓝网格底 + 白卡青边 + 藏青文字 + 青蓝/黄操作面 + 光环标题标志）。
 > 可直接安装的 APK 见本仓库的 **Releases** 页面（签名证书自签名，仅供自行安装体验）。
+> 仓库名、包名（`com.muse.android`）与部分历史文档仍沿用 MUSE / MUSE-PRISM，以便覆盖升级保留登录与本地数据；应用名、桌面图标与界面品牌已统一为 **PRISM**。
 
 ## 功能
 
-- **打开就是播放器**：启动直接进播放页，恢复上次曲目和进度（暂停态），点一下播放即续播。在任意列表点歌起播后也会自动跳回播放页；所有其他功能从顶栏 ≡ 菜单 / 🔍 搜索 / ⚙ 设置 进。
-- **红心收藏**：播放页标题旁点 ♥ 即可收藏到本机「我的收藏」（所有平台通用，塞壬唱片 / 本地音乐也能收藏）；网易云 / QQ / 酷狗 / 波点 / 哔哩哔哩还会尽力同步到平台「我喜欢的音乐」。
-- **在线音源按需安装**：首次安装**只保留本地音乐**，不自动装任何在线音源插件。需要哪个音源，在「设置（播放页右上角 ⚙）→ 音乐来源 → 第三方平台插件 / 插件市场」里按需安装：塞壬唱片（MUSE 自己的官方插件）+ Rhine 插件市场的网易云音乐 2.1.9 / QQ 音乐 2.1.0 / 酷狗音乐 2.1.1 / 波点音乐 0.1.8 / 哔哩哔哩音乐 1.9.2（MUSE 修复版；另 B站&YouTube 仅桌面平台，Android 自动隐藏）。插件市场默认指向 **MUSE 自建市场**（本仓库 `market/`），镜像 Rhine 全部 6 个 MIT 插件；旧版 MUSE 网易云 / 酷狗 / QQ 音乐插件不再上架，避免同名重复。每个平台独立的账号、歌单、发现页，切换互不干扰。
-- **在线播放更稳、更省请求**：在收藏夹 / 专辑 / 歌单点一首歌，只先解析你点的那一首并立即起播，其余曲目在后台逐首补进队列；启动恢复只重建当前曲附近少量在线曲目（本地曲目全部保留）。哔哩哔哩 1.9.2 插件补齐 2026 年 `playurl` 风控参数、412 时回退旧接口、Cookie 去重，并放行 `mountaintoys.cn` 等新 CDN / 优先使用 `bilivideo` 备用地址。
-- **登录会被保留**：重装、禁用、升级插件不再清空登录 Cookie；只有用户显式「退出登录」或卸载插件才清除。切换平台的入口统一只在「⚙ → 音乐来源」，「我的歌单」里不再重复放切换按钮。
-- **PRISM 播放内核**：Media3 + MediaSessionService，后台播放 / 通知栏 / 锁屏控制，随机 / 循环 / 竖向音量面板，逐字扫光歌词。
+- **打开就是播放器，真正接着上次听**：启动直接进播放页，恢复上次歌曲 / 整张歌单上下文 / 进度（暂停态），点一下播放即续播。冷启动会等音源插件就绪并重试解析（期间显示「正在恢复上次播放…」），不再因插件还没加载完就报「未知曲目」；上次播放的是歌单时，恢复后仍可继续整张歌单播放。在任意列表点歌起播后自动跳回播放页。
+- **红心收藏双向同步**：播放页 ♥ 同时写本机收藏与平台「我喜欢的音乐」（网易云 / QQ / 酷狗 / 波点 / 哔哩哔哩默认收藏夹）；播放时读取平台喜欢状态，在平台 App 里点过红心的歌回到 PRISM 播放时红心也会点亮，同步失败会明确提示（如未登录）。「我的歌单 → 我喜欢的音乐」读取平台真实喜欢列表。
+- **收藏到收藏夹（全平台）**：播放页标题旁的「收藏到收藏夹」按钮列出当前平台的全部收藏夹 / 自建歌单（B 站收藏夹、网易云 / QQ / 酷狗 / 波点歌单），点一下即收藏并同步到平台账号；也可以直接新建收藏夹并收藏当前歌曲。写入走各插件统一的 Rhine mutate 接口（`/playlist/tracks`、`/playlist/create`）。
+- **播放列表显示整张歌单**：选中歌单 / 收藏夹 / 专辑后，播放列表面板列出全部曲目而不是只显示已解析的几首；未解析的曲目显示「待加载」，点它会从该位置起播并继续按前瞻窗口懒解析。启动恢复后同样保留整张歌单。
+- **播放页布局与播放模式**：顶部「菜单 · 音量 | 搜索 · 设置」、底部「播放列表 · 上一首 | 播放 | 下一首 · 播放模式」左右各 2 个按钮对称；随机播放 / 列表循环 / 单曲循环 / 顺序播放合并进「播放模式」弹出菜单，不再各占一个按钮。
+- **最近播放按模块过滤**：只显示当前音源模块的最近播放，切平台自动切换；历史上同一首歌重复播放的记录会去重，不再因列表 key 冲突闪退。单独点播 / 播完 / 暂停也会写入播放历史（塞壬等无时长元数据的插件用实际播放时长兜底）。
+- **歌词逐行扫光**：长句折成两行时先扫完第一行再扫第二行，不再上下两行一起扫；Enhanced LRC 逐词高亮保留。
+- **App 内检查更新**：⚙ 设置（音乐来源）页底部「应用更新」→ 检查 GitHub 最新 Release → 显示版本说明 → 下载 APK（SHA-256 校验）→ 自动拉起系统安装；覆盖升级保留登录、插件与设置。缺「安装未知应用」权限时先跳系统授权页，返回后自动继续。
+- **在线音源按需安装**：首次安装**只保留本地音乐**，不自动装任何在线音源插件。市场默认指向本仓库 `market/index-v4.json`（gcore jsDelivr 主 / testingcf·fastly / GitHub raw 备）：塞壬唱片 msr 1.0.1、网易云 2.1.10、QQ 音乐 2.1.1、酷狗 2.1.2、波点 0.1.9、哔哩哔哩 1.9.3、B站&YouTube 0.5.4（仅桌面平台，Android 隐藏）。不再自动兜底回 Rhine 官方旧版市场（避免新装用户拿到旧插件），仍可在「市场地址」手动改回。
+- **全音源审计加固**：六个修复版插件覆盖酷狗凭据键错位（rhine-compat 凭据映射）、多 CDN 主备切换、VIP 无权限不再放大重试、网易云 / QQ 错误码与 429 映射、QQ 停用 `0.0.0.0:3200` 固定监听、塞壬分页与缓存、B 站 2026 playurl 风控参数 / 412 回退 / 新 CDN 放行 / 最新音乐等；审计报告见 `docs/plugin-audit/`。
+- **在线播放更稳、更省请求**：收藏夹 / 歌单 / 专辑点歌只预解析点的那首 + 后 4 首 + 前 2 首，随播放推进逐批补队列；启动恢复只解析当前曲附近少量曲目（本地曲目全部保留）；恢复期间用户新点歌会立即放弃旧恢复任务。
+- **登录会被保留**：重装、禁用、升级插件不再清空登录 Cookie；只有显式「退出登录」或卸载插件才清除。
+- **PRISM 播放内核**：Media3 + MediaSessionService，后台播放 / 通知栏 / 锁屏控制，进度拖动、竖向音量面板、逐字扫光歌词。
 - **本地曲库**：扫描本地音频，支持系统文件选择器「导入」多选音频（复制进应用目录、读取标签与内嵌封面、自动去重），按专辑 / 歌手浏览，最近播放。
-- **蔚蓝档案风格视觉**：开屏动画、全局点击特效、BA 风格卡片与配色，Compose 原生实现。
+- **蔚蓝档案风格视觉**：开屏动画、全局点击特效、BA 风格卡片与配色、全新 PRISM 棱镜光束应用图标（Compose 原生实现）。
 - **插件架构**：`.museplugin` 包（ZIP + SHA-256 清单）安装，兼容 Rhine v2 插件市场；Node.js 运行时内嵌，插件逻辑不进 APK 主进程。
 
 详细验收结论见 `docs/MUSE_PROVIDER_ACCEPTANCE.md`，稳定性测试见 `docs/MUSE_STABILITY_TEST_REPORT.md`，版本变化见 [CHANGELOG.md](CHANGELOG.md)。
@@ -38,10 +46,11 @@ MUSE-Android/
 │   ├── noderuntime/     # 内嵌 Node.js 运行时（JNI → worker.cjs，JSON-line 协议）
 │   └── plugin/          # .museplugin 清单解析、ZIP 校验安装、插件市场
 ├── plugins/             # 音源插件源码（msr 为 MUSE 自己的插件；netease / kugou / qqmusic 为旧版参考；echo 测试），esbuild 打包成 plugin.cjs
-├── market/              # MUSE 自建插件市场（index.json / index-v3.json + packages + plugins 清单；build-muse-market.mjs 生成）
-├── market-overrides/    # 本地修复版插件（如 bilibili 1.9.2：风控参数 / 412 回退 / 新 CDN 白名单）与补丁说明
+├── market/              # PRISM 插件市场（index.json / index-v4.json + packages + plugins 清单；build-muse-market.mjs 生成）
+├── market-overrides/    # 六个 PRISM 修复版插件（bilibili 1.9.3 / kugou 2.1.2 / bodian 0.1.9 / msr 1.0.1 / netease 2.1.10 / qq 2.1.1）与补丁说明
+├── update.json          # App 内更新清单（版本 / APK 地址 / 大小 / SHA-256；发版时同步）
 ├── scripts/             # 插件打包 / 解包、市场索引、Node 运行时拉取、稳定性测试脚本
-├── docs/                # 审计报告、技术方案、实施计划、ADR、品牌规范、截图
+  ├── docs/                # 审计报告、技术方案、实施计划、ADR、品牌规范、插件审计（plugin-audit/）、截图
 └── gradle/libs.versions.toml
 ```
 
@@ -157,12 +166,12 @@ keyPassword=<你的 key 密码>
 
 ### 个人项目与分发
 
-MUSE 是个人开发的非商业项目：**不上架应用商店**，不提供 MUSE 自有账号或后端服务。
+PRISM 是个人开发的非商业项目：**不上架应用商店**，不提供 PRISM 自有账号或后端服务。
 源码以 MIT 许可在本仓库公开；Releases 中的 APK 由作者自签名，供自行安装体验，使用即表示自行承担相关风险与责任。
 
 ### 关于第三方音源
 
-MUSE 的部分音源通过**非官方接口**访问网易云音乐、QQ 音乐、酷狗音乐等平台。
+PRISM 的部分音源通过**非官方接口**访问网易云音乐、QQ 音乐、酷狗音乐等平台。
 这些接口未经平台授权，可能随时失效，使用它们可能违反对应平台的服务条款，
 账号存在被平台风控的可能。使用者需自行承担相关风险与责任。
 
@@ -176,14 +185,14 @@ MUSE 的部分音源通过**非官方接口**访问网易云音乐、QQ 音乐�
 
 ### 开源许可
 
-本项目代码以 [MIT License](LICENSE) 发布（版权人：MUSE·PRISM Contributors）。
-MIT 只覆盖 MUSE 自身代码，**不代替**第三方组件与各音乐平台内容的授权，后者见下节。
+本项目代码以 [MIT License](LICENSE) 发布（版权人：PRISM Contributors）。
+MIT 只覆盖 PRISM 自身代码，**不代替**第三方组件与各音乐平台内容的授权，后者见下节。
 参考项目 Rhine Music Database 的研究成果见 `docs/`，但 Rhine 主仓库代码**未被复制**，
-MUSE 的代码、UI 和品牌资产均为原创，不包含任何来自 Rhine、明日方舟或莱茵生命的内容。
+PRISM 的代码、UI 和品牌资产均为原创，不包含任何来自 Rhine、明日方舟或莱茵生命的内容。
 
 ### 第三方组件与许可证
 
-MUSE 构建产物包含以下第三方组件（版本以各插件 `package.json` 为准）：
+PRISM 构建产物包含以下第三方组件（版本以各插件 `package.json` 为准）：
 
 | 组件 | 版本 | 许可证 | 用途 |
 | --- | --- | --- | --- |
@@ -197,11 +206,11 @@ MUSE 构建产物包含以下第三方组件（版本以各插件 `package.json`
 Gradle 依赖的许可证随 APK 的 `META-INF` 保留；上述 Node 组件与 `libnode.so` **不会**自动进入 `META-INF`，
 其完整许可证清单与版权声明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)，逐项审计过程见 `docs/MUSE_THIRD_PARTY_AUDIT.md`。
 
-**自建插件市场**：App 的插件市场默认地址是本仓库 `market/index-v3.json`（gcore jsDelivr 为主、testingcf / fastly / GitHub raw 为备，最后兜底回 Rhine 官方市场）。`market/` 由 `scripts/build-muse-market.mjs` 生成：
+**自建插件市场**：App 的插件市场默认地址是本仓库 `market/index-v4.json`（gcore jsDelivr 为主、testingcf / fastly / GitHub raw 为备；不再自动兜底回 Rhine 官方旧版市场，避免新装用户拿到旧插件）。`market/` 由 `scripts/build-muse-market.mjs` 生成：
 
-- MUSE 官方插件：塞壬唱片（`msr` 1.0.0）
-- Rhine 插件市场（MIT）镜像：netease 2.1.9 / qq 2.1.0 / kugou 2.1.1 / bodian 0.1.8 / rymusic 0.5.4（逐个文件按 manifest sha256/size 校验；包内 LICENSE / THIRD-PARTY-NOTICES / sbom 原样保留）
-- MUSE 修复版（`market-overrides/`）：bilibili 1.9.2（基于上游 1.9.1 + 上游 PR #22 重定向修复；补齐 `playurl` 风控参数、412 回退旧端点、Cookie 去重、放行 `*.mountaintoys.cn` 新 CDN 并优先 `bilivideo` 备用地址）。补丁全文与说明见 `market-overrides/`。
+- PRISM 官方插件：塞壬唱片（`msr` 1.0.1）
+- Rhine 插件市场（MIT）镜像：rymusic 0.5.4（逐个文件按 manifest sha256/size 校验；包内 LICENSE / THIRD-PARTY-NOTICES / sbom 原样保留）
+- PRISM 修复版（`market-overrides/`）：bilibili 1.9.3（2026 playurl 风控参数 / 412 回退旧端点 / Cookie 去重 / 新 CDN 放行并优先 bilivideo / 最新音乐）、kugou 2.1.2（多 CDN 主备 / 代理 token 2h·512 / 匿名 128 / 429 映射 / 无 dfid 不再硬 503）、bodian 0.1.9（VIP 无权限不再放大重试 / 429 / 文案）、msr 1.0.1（分页 / 缓存 / 元数据）、netease 2.1.10（QR 轮询修复 / 429·401 错误码 / >1000 首歌单补齐）、qq 2.1.1（停用 0.0.0.0:3200 监听 / 歌单元数据 / 域名对齐）。补丁全文与说明见 `market-overrides/README.md`、`docs/plugin-audit/`。
 - 不随 APK 内置：上述 6 个插件都在市场里按需安装（`rymusic` 仅声明桌面平台，Android 市场自动隐藏）
 
 也可以在「插件管理 → 市场地址 → 点按修改」里改回 Rhine 官方市场地址。镜像插件版权归各作者所有，许可证见各插件包内 `LICENSE`。
@@ -209,8 +218,9 @@ Gradle 依赖的许可证随 APK 的 `META-INF` 保留；上述 Node 组件与 `
 **蔚蓝档案风格视觉**：界面视觉参考第三方公开仓库
 [Tommhy0/ba-frontend-style](https://github.com/Tommhy0/ba-frontend-style) v3.4.0（BA-inspired 设计规范，非官方），
 按该规范用 Jetpack Compose 重新实现（未直接引入其 CSS/JS 运行时代码）。
-首页主标题标志「MUSE」使用 [nulla2011/bluearchive-logo](https://github.com/nulla2011/bluearchive-logo)（MIT）的生成器算法离线导出，
-光环 / 交叉图形素材取自 ba-frontend-style 所附的上游 MIT 副本；`MUSE` 名称为本项目自有。
+桌面应用图标为原创的 **PRISM 棱镜光束**图形（白卡 + 青蓝斜边 + 棱镜分光，自适应图标）；开屏动画沿用原有光环字标
+（由 [nulla2011/bluearchive-logo](https://github.com/nulla2011/bluearchive-logo)（MIT）的生成器算法离线导出，
+光环 / 交叉图形素材取自 ba-frontend-style 所附的上游 MIT 副本）。`PRISM` 名称为本项目自有。
 本项目为个人学习用途，与 Blue Archive 版权方及上述仓库无关联。
 
 ## 参考

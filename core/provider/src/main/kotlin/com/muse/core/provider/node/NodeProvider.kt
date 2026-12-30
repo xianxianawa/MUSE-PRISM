@@ -169,16 +169,28 @@ class NodeProvider(
     override suspend fun likedSongs(page: Int, pageSize: Int): Page<Song> =
         callPage("likedSongs", "", page, pageSize) { decodeList<Song>(it, "items") }
 
-    override suspend fun likeSong(songRef: EntityRef, like: Boolean) {
-        call("likeSong", buildJsonObject { put("id", songRef.id); put("like", like) }) { }
-    }
+      override suspend fun likeSong(songRef: EntityRef, like: Boolean) {
+          call("likeSong", buildJsonObject { put("id", songRef.id); put("like", like) }) { }
+      }
 
-    override suspend fun addToPlaylist(playlistRef: EntityRef, songRefs: List<EntityRef>) {
-        call("addToPlaylist", buildJsonObject {
-            put("playlistId", playlistRef.id)
-            put("songIds", JsonArray(songRefs.map { JsonPrimitive(it.id) }))
-        }) { }
-    }
+      override suspend fun likedState(songRef: EntityRef): Boolean? =
+          call("likedState", buildJsonObject { put("ids", JsonArray(listOf(JsonPrimitive(songRef.id)))) }) { obj ->
+              when ((obj[songRef.id] as? JsonPrimitive)?.contentOrNull) {
+                  "subscribed" -> true
+                  "not-subscribed" -> false
+                  else -> null
+              }
+          }
+
+      override suspend fun addToPlaylist(playlistRef: EntityRef, songRefs: List<EntityRef>) {
+          call("addToPlaylist", buildJsonObject {
+              put("playlistId", playlistRef.id)
+              put("songIds", JsonArray(songRefs.map { JsonPrimitive(it.id) }))
+          }) { }
+      }
+
+      override suspend fun createPlaylist(name: String): Playlist =
+          call("createPlaylist", buildJsonObject { put("name", name) }) { decode<Playlist>(it) }
 
     // ---- 分派与解码 ----
 

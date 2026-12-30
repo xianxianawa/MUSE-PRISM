@@ -5367,8 +5367,52 @@ function createRhineApi(factory, opts) {
         await rhine("mutate", ["/like", { id: str(a.id), like: !!a.like }]);
         return {};
       }
+      case "likedState": {
+        if (!hasOp("likedState")) return {};
+        const ids = (Array.isArray(a.ids) ? a.ids : [a.ids]).map((v) => str(v)).filter(Boolean);
+        if (!ids.length) return {};
+        const res = await rhine("likedState", [ids]);
+        return res && typeof res === "object" && !Array.isArray(res) ? res : {};
+      }
       case "addToPlaylist": {
-        throw museError("UNSUPPORTED", "\u8BE5\u63D2\u4EF6\u6682\u4E0D\u652F\u6301\u6DFB\u52A0\u5230\u6B4C\u5355");
+        if (!hasOp("mutate")) throw museError("UNSUPPORTED", "\u8BE5\u63D2\u4EF6\u4E0D\u652F\u6301\u7F16\u8F91\u6B4C\u5355");
+        const pid = str(a.playlistId);
+        const songIds = (Array.isArray(a.songIds) ? a.songIds : [a.songIds]).map((v) => str(v)).filter(Boolean);
+        if (!pid || !songIds.length) throw museError("INVALID_ARGUMENT", "\u6B4C\u5355\u6216\u6B4C\u66F2\u53C2\u6570\u65E0\u6548");
+        for (const track of songIds) {
+          await rhine("mutate", ["/playlist/tracks", { pid, tracks: track, op: "add" }]);
+        }
+        return {};
+      }
+      case "createPlaylist": {
+        if (!hasOp("mutate")) throw museError("UNSUPPORTED", "\u8BE5\u63D2\u4EF6\u4E0D\u652F\u6301\u65B0\u5EFA\u6536\u85CF\u5939");
+        const name = str(a.name).trim();
+        if (!name) throw museError("INVALID_ARGUMENT", "\u6536\u85CF\u5939\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A");
+        const res = await rhine("mutate", ["/playlist/create", { name }]);
+        let raw = res && typeof res === "object" ? res.item || res.playlist || null : null;
+        if (!raw && res && typeof res === "object") {
+          if (res.id !== void 0 || res.tid !== void 0 || res.playlistId !== void 0) raw = res;
+          else if (res.body && typeof res.body === "object") raw = res.body.playlist || res.body.item || res.body;
+        }
+        let mapped = mapPlaylist(raw);
+        if (!mapped) {
+          try {
+            let uid = "";
+            try {
+              const acc = await rhine("account", []);
+              if (acc && typeof acc === "object") uid = str(acc.uid !== void 0 ? acc.uid : acc.id !== void 0 ? acc.id : acc.mid);
+            } catch (e) {
+            }
+            const listRes = await rhine("userPlaylists", uid ? [uid] : []);
+            const page = Array.isArray(listRes) ? { items: listRes } : listRes;
+            const items = mapItems(page && page.items, mapPlaylist);
+            mapped = items.find((p) => p.title === name) || items[0] || null;
+          } catch (e) {
+            logFn("[rhine] reload playlists after create failed", e && e.message);
+          }
+        }
+        if (!mapped) throw museError("UPSTREAM", "\u6536\u85CF\u5939\u5DF2\u521B\u5EFA\uFF0C\u4F46\u672A\u80FD\u8BFB\u53D6\u65B0\u5EFA\u6536\u85CF\u5939\u4FE1\u606F");
+        return mapped;
       }
       default:
         throw museError("UNSUPPORTED", `MUSE \u9002\u914D\u5C42\u4E0D\u652F\u6301\u64CD\u4F5C\uFF1A${op}`);

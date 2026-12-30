@@ -21,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.navigation.NavType
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
@@ -67,6 +71,7 @@ import com.muse.android.ui.search.SearchScreen
 import com.muse.android.ui.menu.MenuScreen
 import com.muse.android.ui.recent.RecentScreen
 import com.muse.android.ui.lyrics.LyricsPane
+import com.muse.android.ui.collect.CollectSheet
 import java.net.URLEncoder
 import kotlinx.coroutines.flow.collect
 
@@ -115,8 +120,21 @@ fun MuseApp(
           // 正在播放的曲目来自哪个平台（切换平台会清队列，所以它总是 == 当前平台；用曲目的 providerId 更稳）
           val playingProviderName = platforms.firstOrNull { it.id == playerState.providerId }?.name
           val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+          val platformLiked by viewModel.platformLiked.collectAsStateWithLifecycle()
           val favoriteMessage by viewModel.favoriteMessage.collectAsStateWithLifecycle()
           val queueMessage by viewModel.queueMessage.collectAsStateWithLifecycle()
+          var collectOpen by remember { mutableStateOf(false) }
+          // 当前音源是否支持「收藏到收藏夹」（B 站 / 网易云 / QQ / 酷狗 / 波点 支持；本地 / 塞壬唱片不显示入口）
+          val collectAvailable = playerState.providerId?.let { viewModel.supportsFolderCollect(it) } == true
+          // 回到前台时刷新当前歌曲的平台喜欢状态（可能在平台 App 里点过红心 / 收藏夹）
+          val lifecycleOwner = LocalLifecycleOwner.current
+          DisposableEffect(lifecycleOwner) {
+              val observer = LifecycleEventObserver { _, event ->
+                  if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshPlatformLiked()
+              }
+              lifecycleOwner.lifecycle.addObserver(observer)
+              onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+          }
           val context = androidx.compose.ui.platform.LocalContext.current
           // 红心收藏结果用 Toast 提示（播放页没有全局 Snackbar）
           LaunchedEffect(favoriteMessage) {
@@ -212,8 +230,7 @@ fun MuseApp(
                         onNext = playerController::next,
                         onPrevious = playerController::previous,
                         onSeekTo = playerController::seekTo,
-                        onCycleRepeat = playerController::cycleRepeat,
-                        onToggleShuffle = playerController::toggleShuffle,
+                        onSetPlayMode = playerController::setPlayMode,
                         onOpenMenu = { navController.navigate(Routes.MENU) },
                         onOpenSearch = { navController.navigate(Routes.SEARCH) },
                         // ⚙ 直达音乐来源：播放页上想换源时最短路径
@@ -224,10 +241,15 @@ fun MuseApp(
                           currentQualityId = selectedQuality,
                           onSelectQuality = viewModel::selectQuality,
                           favoriteAvailable = playerState.currentKey != null,
-                          isFavorite = favorites.any { it.key == playerState.currentKey },
+                          // 本机红心 或 平台已喜欢（平台 App 里点的红心 / B 站任一收藏夹）都点亮
+                          isFavorite = favorites.any { it.key == playerState.currentKey } ||
+                              platformLiked[playerState.currentKey] == true,
                           onToggleFavorite = viewModel::toggleFavorite,
-                          onPlayAt = playerController::playAt,
-                          onRemoveFromQueue = playerController::removeQueueItem,
+                          onOpenCollect = if (collectAvailable) ({ collectOpen = true }) else null,
+                          // 播放列表面板可能展示整张来源歌单（含未解析曲目），由 AppViewModel 统一处理：
+                          // 已解析 → 直接跳转；未解析 → 从该位置按来源重新起播并继续懒解析
+                          onPlayAt = viewModel::onQueuePlayAt,
+                          onRemoveFromQueue = viewModel::onQueueRemoveAt,
                       )
                 }
                 composable(Routes.MENU) { entry ->
@@ -347,6 +369,13 @@ fun MuseApp(
             }
             }
             }
+            }
+            if (collectOpen) {
+                CollectSheet(onDismiss = {
+                    collectOpen = false
+                    // 收藏到收藏夹后刷新平台喜欢状态（B 站任一收藏夹包含即视为已收藏 → 红心点亮）
+                    viewModel.refreshPlatformLiked()
+                })
             }
             // 开屏覆盖层：三段式 BA 开场，压扁退场露出下面的应用界面
             if (showSplash) {

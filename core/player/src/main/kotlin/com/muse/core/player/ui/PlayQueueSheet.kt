@@ -86,13 +86,20 @@ private val QueueSheetShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.d
  *
  * @param visible 是否展示；false 时不组合任何内容（关闭即卸载，再次打开会重新定位到当前曲）
  * @param onDismiss 点遮罩 / 关闭按钮 / 系统返回键时收起
- * @param onPlayAt 点选非当前曲（索引对应 `state.queue`）；调用方负责同时收起面板
- * @param onRemove 移除队列条目（索引对应 `state.queue`）
+ * @param queue 面板要展示的列表：来源歌单模式下是完整歌单（[PlayerUiState.plan]），否则是播放器实际队列
+ * @param currentIndex 当前曲在 [queue] 里的下标
+ * @param resolvedKeys 已经解析进播放器队列的 key；为 null 表示 [queue] 里全部可直接播放，
+ *   否则不在集合里的条目显示「待加载」，点它会从该位置重新起播（由调用方处理），且不提供移除
+ * @param onPlayAt 点选非当前曲（索引对应 [queue]）；调用方负责同时收起面板
+ * @param onRemove 移除队列条目（索引对应 [queue]）
  */
 @Composable
 internal fun PlayQueueSheet(
     visible: Boolean,
     state: PlayerUiState,
+    queue: List<QueueEntry> = state.queue,
+    currentIndex: Int? = state.queueIndex.takeIf { it in state.queue.indices },
+    resolvedKeys: Set<String>? = null,
     onDismiss: () -> Unit,
     onPlayAt: (Int) -> Unit,
     onRemove: (Int) -> Unit,
@@ -100,8 +107,6 @@ internal fun PlayQueueSheet(
     if (!visible) return
 
     val reduceMotion = LocalReduceMotion.current
-    val queue = state.queue
-    val currentIndex = state.queueIndex.takeIf { it in queue.indices }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -139,6 +144,7 @@ internal fun PlayQueueSheet(
                 QueuePanel(
                     queue = queue,
                     currentIndex = currentIndex,
+                    resolvedKeys = resolvedKeys,
                     isPlaying = state.isPlaying,
                     shuffle = state.shuffle,
                     onDismiss = onDismiss,
@@ -170,6 +176,7 @@ internal fun PlayQueueSheet(
 private fun QueuePanel(
     queue: List<QueueEntry>,
     currentIndex: Int?,
+    resolvedKeys: Set<String>?,
     isPlaying: Boolean,
     shuffle: Boolean,
     onDismiss: () -> Unit,
@@ -252,13 +259,15 @@ private fun QueuePanel(
                 itemsIndexed(queue) { index, entry ->
                     val isCurrent = index == currentIndex
                     val isNext = !shuffle && currentIndex != null && index == currentIndex + 1
+                    val resolved = resolvedKeys == null || entry.key in resolvedKeys
                     QueueRow(
                         entry = entry,
                         isCurrent = isCurrent,
                         isNext = isNext,
+                        pending = !resolved,
                         isPlaying = isPlaying,
                         onClick = { if (isCurrent) onDismiss() else onPlayAt(index) },
-                        onRemove = if (isCurrent) null else ({ onRemove(index) }),
+                        onRemove = if (isCurrent || !resolved) null else ({ onRemove(index) }),
                     )
                 }
             }
@@ -277,6 +286,7 @@ private fun QueueRow(
     entry: QueueEntry,
     isCurrent: Boolean,
     isNext: Boolean,
+    pending: Boolean = false,
     isPlaying: Boolean,
     onClick: () -> Unit,
     onRemove: (() -> Unit)?,
@@ -315,7 +325,7 @@ private fun QueueRow(
                 text = entry.title.ifBlank { "未知曲目" },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold,
-                color = if (isCurrent) BaColors.Navy else BaColors.Ink,
+                color = if (isCurrent) BaColors.Navy else if (pending) BaColors.Muted else BaColors.Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -339,6 +349,10 @@ private fun QueueRow(
         } else {
             if (isNext) {
                 BaTag(text = "下一首", style = BaTagStyle.Cyan)
+                Spacer(Modifier.width(2.dp))
+            }
+            if (pending) {
+                BaTag(text = "待加载", style = BaTagStyle.Muted)
                 Spacer(Modifier.width(2.dp))
             }
             if (onRemove != null) {

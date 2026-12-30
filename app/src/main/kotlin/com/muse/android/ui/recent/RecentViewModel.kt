@@ -20,6 +20,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -55,17 +57,30 @@ class RecentViewModel @Inject constructor(
     val ui: StateFlow<RecentUiState> = _ui.asStateFlow()
 
     init {
-        // 最近播放：先取 songKey 列表，再按顺序回表取元数据
+        // 最近播放：只显示「当前平台」的播放记录。key 形如 `provider:kind:id`（本地导入曲是 `local:imported:…`），
+        // 取全平台最近若干条后按 provider 前缀过滤，切换平台时列表立刻跟着换
         viewModelScope.launch {
-            userDataDao.observeRecentSongKeys(RECENT_LIMIT).collect { keys ->
-                val items = if (keys.isEmpty()) {
-                    emptyList()
-                } else {
-                    val byKey = songDao.getByKeys(keys).associateBy { it.key }
-                    keys.mapNotNull { byKey[it] }
+            combine(
+                userDataDao.observeRecentSongKeys(RECENT_FETCH_LIMIT),
+                platformSession.current,
+            ) { keys, platform -> keys to platform }
+                .collectLatest { (keys, platform) ->
+                    val pid = platform?.id
+                    val filtered = if (pid == null) {
+                        emptyList()
+                    } else {
+                        // play_history 每次暂停 / 播完 / 切歌都会写一条，同一首歌可能重复出现；
+                        // 最近播放按歌去重（保留最近一次），否则 LazyColumn 的 key 冲突会直接闪退
+                        keys.filter { it.substringBefore(':') == pid }.distinct().take(RECENT_LIMIT)
+                    }
+                    val items = if (filtered.isEmpty()) {
+                        emptyList()
+                    } else {
+                        val byKey = songDao.getByKeys(filtered).associateBy { it.key }
+                        filtered.mapNotNull { byKey[it] }.distinctBy { it.key }
+                    }
+                    _ui.update { it.copy(recent = items) }
                 }
-                _ui.update { it.copy(recent = items) }
-            }
         }
         // 在线解析状态（resolving / error / notice）映射到首页
         viewModelScope.launch {
@@ -135,5 +150,7 @@ class RecentViewModel @Inject constructor(
 
     private companion object {
         const val RECENT_LIMIT = 200
+        /** 一次取全平台最近 500 条再过滤，避免当前平台播放少时被其他平台挤出前 200 */
+        const val RECENT_FETCH_LIMIT = 500
     }
 }

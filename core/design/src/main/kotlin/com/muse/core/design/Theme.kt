@@ -144,7 +144,7 @@ fun MuseTheme(
 
 /** 品牌文案 */
 object MuseBrand {
-    const val NAME = "MUSE"
+    const val NAME = "PRISM"
     const val PLAYER = "PRISM"
     const val PLAYER_ZH = "棱镜"
     const val TAGLINE = "Your Music. Your Space."

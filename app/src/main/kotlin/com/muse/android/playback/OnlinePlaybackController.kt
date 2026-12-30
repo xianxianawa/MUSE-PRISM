@@ -10,6 +10,7 @@ import com.muse.core.model.key
 import com.muse.core.player.EXTRA_ALTERNATIVE_SOURCE
 import com.muse.core.player.PlayerController
 import com.muse.core.player.QueueManager
+import com.muse.core.player.QueueEntry
 import com.muse.core.provider.ProviderRegistry
 import com.muse.android.prefs.SettingsRepository
 import java.util.concurrent.atomic.AtomicLong
@@ -149,9 +150,19 @@ class OnlinePlaybackController @Inject constructor(
                 }
                 if (playerController.state.value.queueSize == 0) {
                     playerController.playQueue(listOf(item), startIndex = 0)
+                    queueManager.setSource(listOf(song.ref.key), 0, QueueManager.SOURCE_QUEUE)
                     onResult("已开始播放：${song.title}")
                 } else {
                     playerController.appendToQueue(item)
+                    queueManager.appendSourceKey(song.ref.key)
+                    playerController.appendPlanEntry(
+                        QueueEntry(
+                            key = song.ref.key,
+                            title = song.title,
+                            artist = song.artist,
+                            coverUrl = song.coverUrl,
+                        ),
+                    )
                     onResult("已加入播放列表：${song.title}")
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -212,6 +223,8 @@ class OnlinePlaybackController @Inject constructor(
         _state.value = OnlinePlaybackState(resolving = resolvingKey ?: songs[safeIndex].ref.key)
         scope.launch {
             val skipped = mutableListOf<Pair<Song, Throwable>>()
+            // 先把整张歌单的元数据入库：播放器里只保留前瞻窗口，重启恢复时要按 key 反查完整歌单的歌曲信息
+            runCatching { songDao.upsertAll(songs.map { it.toEntity() }) }
             // 1) 先解析用户点的那一首；失败就直接报错，不静默跳歌
             val firstSong = songs[safeIndex]
             val firstItem: MediaItem = try {
@@ -227,6 +240,12 @@ class OnlinePlaybackController @Inject constructor(
             if (playGeneration.get() != generation || playerController.queueEpoch.value != epochBefore) return@launch
             playerController.playQueue(listOf(firstItem), startIndex = 0)
             val epoch = playerController.queueEpoch.value
+            // 记住完整来源歌单：播放器里只有前瞻窗口，重启恢复时靠它重建整张歌单的上下文
+            queueManager.setSource(songs.map { it.ref.key }, safeIndex, QueueManager.SOURCE_ONLINE)
+            // 播放列表面板展示整张歌单（未解析的曲目也列出；点它们会从该位置重新起播）
+            playerController.setQueuePlan(
+                songs.map { QueueEntry(key = it.ref.key, title = it.title, artist = it.artist, coverUrl = it.coverUrl) },
+            )
             var afterCursor = safeIndex + 1
             var beforeCursor = safeIndex - 1
             _state.value = OnlinePlaybackState(
@@ -360,6 +379,7 @@ class OnlinePlaybackController @Inject constructor(
         val epoch = playerController.queueEpoch.value
         _state.value = OnlinePlaybackState(resolving = songs[safeIndex].ref.key)
         scope.launch {
+            runCatching { songDao.upsertAll(songs.map { it.toEntity() }) }
             val resolved = mutableListOf<Pair<Int, MediaItem>>()
             val skippedSongs = mutableListOf<Pair<Song, Throwable>>()
             // 逐首串行解析：失败的立即跳过，不会像 awaitAll 那样一首失败把其余响应丢成 unrouted
@@ -391,6 +411,10 @@ class OnlinePlaybackController @Inject constructor(
             // 起播位置：按原始下标对齐（前面若有被跳过的歌也不会错位）
             val start = resolved.indexOfFirst { it.first == safeIndex }.coerceAtLeast(0)
             playerController.playQueue(resolved.map { it.second }, startIndex = start)
+            queueManager.setSource(songs.map { it.ref.key }, safeIndex, QueueManager.SOURCE_ONLINE)
+            playerController.setQueuePlan(
+                songs.map { QueueEntry(key = it.ref.key, title = it.title, artist = it.artist, coverUrl = it.coverUrl) },
+            )
             _state.value = OnlinePlaybackState(
                 notice = when {
                     skippedSongs.isNotEmpty() -> skippedNotice(skippedSongs)

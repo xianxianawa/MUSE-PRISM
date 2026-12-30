@@ -53,6 +53,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muse.android.platform.PlatformEntry
 import com.muse.android.ui.AppViewModel
 import com.muse.android.ui.plugins.PluginViewModel
+import com.muse.android.ui.update.AppUpdateCard
+import com.muse.android.update.UpdateViewModel
 import com.muse.core.design.BaColors
 import com.muse.core.design.MuseSizes
 import com.muse.core.design.MuseSpacing
@@ -82,6 +84,7 @@ fun MusicSourcesScreen(
     onLogin: (providerId: String) -> Unit,
     appViewModel: AppViewModel = hiltViewModel(),
     pluginViewModel: PluginViewModel = hiltViewModel(),
+    updateViewModel: UpdateViewModel = hiltViewModel(),
 ) {
     val platforms by appViewModel.platforms.collectAsStateWithLifecycle()
     val current by appViewModel.currentPlatform.collectAsStateWithLifecycle()
@@ -185,6 +188,12 @@ fun MusicSourcesScreen(
                         GuideNote("支持歌单编辑：${playlistEditors.joinToString("、")}")
                     }
                 }
+            }
+            item(span = { GridItemSpan(2) }) {
+                BaSectionHeader(index = "02", title = "应用更新", tag = "UPDATE")
+            }
+            item(span = { GridItemSpan(2) }) {
+                AppUpdateCard(viewModel = updateViewModel)
             }
         }
     }

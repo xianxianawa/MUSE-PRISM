@@ -593,4 +593,74 @@ GitHub Release `v0.1.2`（替代 v0.1.1 并撤回 v0.1.1）；手机覆盖升级
 
 - GitHub Release `v0.1.3`（v0.1.2 撤回）；附件 `MUSE-PRISM-v0.1.3.apk`、`SHA256SUMS.txt`。
 - 三处备份（桌面 / OneDrive 文档 / D 盘）更新为 v0.1.3 发布物 + 最新 git bundle（含 main 与本地旧历史）。
-- 过程材料：`.build-logs/upstream/REPORT.md`（412 上游调研）、`.build-logs/cookie-flow.md`（Cookie/掉登录/请求链分析）、`market-overrides/README.md`（插件修复说明与补丁）、录屏抽帧与真机截图。
+  - 过程材料：`.build-logs/upstream/REPORT.md`（412 上游调研）、`.build-logs/cookie-flow.md`（Cookie/掉登录/请求链分析）、`market-overrides/README.md`（插件修复说明与补丁）、录屏抽帧与真机截图。
+
+## 19. 阶段十六 v0.2.0：会话恢复、整张歌单播放列表、收藏夹收藏、最近播放闪退、App 内更新与 PRISM 品牌（2026-12-30）
+
+### 19.1 用户反馈与根因
+
+| 反馈 | 根因 | 修复 |
+|---|---|---|
+| 关闭 App 再打开不能接着播放、要重新挑歌 | 恢复逻辑在启动约 0.5s 就执行，而 Node 插件要 10~20s 才加载完；解析当前在线曲抛 `ProviderError.InvalidArgument: 未知 Provider: bilibili`，被 `runCatching` 静默吞掉，整个会话放弃 → 播放页只剩「未知曲目」。模拟器 logcat 已复现（19:23:46 恢复失败、19:23:55 worker ready；快照 `queueKeys/currentKey/positionMs` 实际保存正常） | 恢复前等音源 READY（最长 60s，插件被卸载/禁用则提前退出等待）；当前曲对网络 / 限流 / 超时 / 5xx 最多重试 3 次；期间显示「正在恢复上次播放…」；当前曲确实不可解析时向附近 5 首 / 前 2 首找可播曲兜底；恢复期间用户新点歌（queueEpoch 变化）立即放弃旧恢复；来源歌单完整 key 顺序 + sourceKind 持久化，恢复后重建窗口并继续前瞻补队列；暂停 / 划掉任务 / 服务销毁时 `SharedPreferences.commit()` 同步落盘 |
+| B 站模块点最近播放闪退 | `PlayHistoryRecorder` 现在在暂停 / 播完 / 切歌都会写历史，同一首歌多次出现；`RecentViewModel` 未去重，`RecentScreen` 用 `song.key` 作为 LazyColumn key → `IllegalArgumentException: Key "bilibili:song:447946807" was already used`（真机 crash buffer 已取证） | 最近播放按歌去重（保留最近一次）+ `distinctBy { it.key }`；同时保留历史补记（单曲 / 暂停 / 播完 / 切平台），塞壬等无时长元数据用实际播放时长兜底 |
+| 选中歌单后播放列表只有几首 | v0.2.0 的懒解析只在播放器队列放前瞻窗口（点歌时 1 首，恢复时 8 首）；播放列表面板读的是播放器实际队列 | 新增「显示计划」`plan`（整张歌单的 `QueueEntry` 列表，含未解析曲目）+ `planIndex` + `resolvedKeys`：播放列表显示整张歌单；未解析曲目显示「待加载」；点已解析直接跳转，点未解析由 `AppViewModel.onQueuePlayAt` 按来源类型（在线歌单 / 我的收藏）从该位置重新起播并继续懒解析；移除已解析曲目同步更新显示计划与来源歌单；恢复后同样构建完整显示计划 |
+| 底栏不对称、太紧凑，随机 / 循环 / 单曲循环为何不放在一起 | 播放列表入口在右上角时底部为「随机、上一首 | 播放、下一首、循环、音量」（左 2 右 3）；挪到底部后 7 个按钮又太挤 | 底栏改为 5 键：「播放列表 · 上一首 | 播放 | 下一首 · 播放模式」（左右各 2）；音量挪到顶栏左侧（顶栏「菜单 · 音量 | 搜索 · 设置」左右各 2）；随机 / 列表循环 / 单曲循环 / 顺序播放合并为一个「播放模式」弹出菜单（`PlayerController.setPlayMode`） |
+| 收藏只能点红心，不能选 / 新建收藏夹 | `rhine-compat` 的 `addToPlaylist` 直接抛 UNSUPPORTED；Provider 没有新建歌单接口；插件本身已实现 `/playlist/tracks`、`/playlist/create` 等 mutate 路由 | compat 实现 `addToPlaylist` → `/playlist/tracks`(op=add)、`createPlaylist` → `/playlist/create`（兼容各插件返回形态，必要时回读 userPlaylists 定位）；`MusicProvider.createPlaylist` + `NodeProvider`；播放页新增「收藏到收藏夹」入口，`CollectSheet` 列出当前平台收藏夹，点一个即收藏；独立短弹窗「新建收藏夹」输入名称并同时收藏，避免软键盘遮挡按钮 |
+| 平台里点过喜欢的歌回这边红心不亮 | 红心状态只读本机 `FavoritesRepository`；没有读取平台 likedState | compat 新增 `likedState` 适配（`likedState([ids])`）；`MusicProvider.likedState` + `NodeProvider`；`AppViewModel` 在切歌 / 回到前台 / 收藏后查询平台状态并维护 `platformLiked`；`isFavorite = 本机收藏 || 平台已喜欢`；`toggleFavorite` 同时写本机 + 平台 `likeSong` 并按结果提示同步成功 / 失败；B 站任一收藏夹包含即视为已收藏（与插件 likedState 一致） |
+| 歌词折成两行后上下两行一起扫 | 卡拉 OK 覆盖层用整块 `clipRect(left=0..cut, height=整行高)` 裁剪，两行同时被揭开 | `KaraokeLine` 使用 `TextLayoutResult` 逐行计算矩形：按行宽分配进度，先扫完第一行再扫第二行；`progress >= 1` 时直接完整绘制 |
+| 长句歌词两行 | 同上 | 放大系统字体 1.5 后模拟器实测截图：第一行部分点亮时第二行「遇」仍全灰；随后第一行将扫完而第二行尚未开始（`lyricsE1.png` / `lyricsE3.png`） |
+| 需要 App 内检查更新 / 直接更新 | 无更新功能 | 新增 `AppUpdater` + `UpdateViewModel` + `AppUpdateCard`（设置 → 音乐来源底部「应用更新」）：GitHub `/releases/latest` → 版本比较 → 下载 APK 并校验大小与 SHA-256 → FileProvider + 系统安装界面；缺 `REQUEST_INSTALL_PACKAGES` 授权时跳系统授权页，返回后自动继续；GitHub API 不可达回退仓库 `update.json`（jsDelivr / raw） |
+
+### 19.2 主要代码改动
+
+- `app/.../playback/PlaybackSessionRestorer.kt`：重写恢复流程（等插件 READY、重试、邻近兜底、恢复中状态、来源歌单 plan、恢复后前瞻循环、与用户新点歌的 epoch 竞争保护）。
+- `core/player/.../PlaybackSessionStore.kt`：新增 `sourceKeys/sourceIndex/sourceKind` 与 `flush()`（commit）；`QueueManager` 新增来源上下文接口、`appendSourceKey/removeSourceKey`、`fromSource` 快照；`PlaybackService.onTaskRemoved/onDestroy`、`PlayerListener` 暂停时落盘。
+- `core/player/.../PlayerController.kt`：`PlayerUiState` 新增 `plan/planIndex/resolvedKeys/restoring`；`setQueuePlan/appendPlanEntry/planKeyAt/findQueueIndexByKey`；`onTimelineChanged` 同步队列/索引；`setPlayMode`；`removeQueueItem` 同步 plan 与 source。
+- `core/player/.../ui/FullPlayer.kt`、`PlayQueueSheet.kt`：底栏 5 键 + 顶栏音量 + 播放模式弹窗；播放列表按 `plan` 显示整张歌单、待加载标签、未加载不可移除。
+- `app/.../ui/AppViewModel.kt`：`playFavorites/playProgressive` 写入完整来源与显示计划；`onQueuePlayAt/onQueueRemoveAt`；平台 liked 状态 `platformLiked/refreshPlatformLiked`；`toggleFavorite` 双向同步与失败提示；`supportsFolderCollect`。
+- `app/.../ui/collect/CollectViewModel.kt`、`CollectSheet.kt`：收藏夹列表 / 收藏 / 新建两步弹窗。
+- `app/.../update/AppUpdater.kt`、`UpdateViewModel.kt`、`ui/update/AppUpdateCard.kt`：检查 / 下载 / 校验 / 安装 / 权限；版本比较单测 `VersionCompareTest`。
+- `app/.../ui/recent/RecentViewModel.kt`、`RecentScreen.kt`：按当前平台过滤 + 去重；最近播放副标题显示当前平台。
+- `core/player/.../PlayHistoryRecorder.kt`、`PlayerListener.kt`：历史补记 + 时长兜底（`currentDurationMs`）。
+- `core/lyrics/.../LyricsRenderer.kt`：逐行扫光裁剪。
+- `scripts/rhine-compat.src.cjs` + 重建 `rhine-compat.cjs`：`addToPlaylist`、`createPlaylist`、`likedState`；上一轮凭据映射保留。
+- 图标 / 品牌：`ic_launcher_foreground.xml` 重绘为 PRISM 棱镜分光图标；`app_name` = PRISM；`MenuScreen` 关于卡、插件市场默认文案、权限文案、更新提示同步；`MuseBrand.NAME = "PRISM"`。开屏动画与过渡保持原样。
+
+### 19.3 模拟器验证（`emulator-5554`，v0.2.0 Release）
+
+| 项 | 结果 |
+|---|---|
+| 会话恢复（原缺陷复现与修复） | 修复前：强杀重开显示「未知曲目」，logcat `restore session failed: 未知 Provider: bilibili`、插件 9s 后才 ready；修复后：6s 时显示「正在恢复上次播放…」，`provider bilibili ready after 13598ms` → `restored 1 items, pos=14887ms` → 回到上次歌曲暂停态 0:14 |
+| 来源歌单恢复（塞壬 2 首专辑） | `restored 2 items from playlist(2), index=0, pos=22964ms`；播放列表 2 首、进度与当前曲保持 |
+| 来源歌单恢复（网易云 28 首歌单） | 原队列 5 首（前瞻窗口）→ 重启 `restored 8 items from playlist(28), anchor=5, pos=117025ms`；播放列表显示「共 28 首」，未解析项「待加载」；点第 15 首「雨夜曼彻斯特」→ 正常起播并保持 28 首上下文；恢复后连点 5 次下一首，队列从 6 首补到 10 首（`sourceIndex=5`） |
+| 播放列表全量 + 底部对称 | `共 28 首`；底栏节点依次为 播放列表 / 上一首 / 播放 / 下一首 / 播放模式；顶栏为 菜单 / 音量 / 搜索 / 设置；播放模式弹窗列出 顺序播放（当前）/ 列表循环 / 单曲循环 / 随机播放 |
+| 最近播放（按平台过滤 + 无闪退） | 模拟器塞壬 1 条（`RECENT · 塞壬唱片 · 1`）；真机 B 站 `RECENT · 哔哩哔哩音乐 · 3`，无 crash / 重复 key |
+| 播放历史 | 塞壬歌曲（元数据无时长）播放 15.5s 后暂停 → `play_history` 写入 `msr:song:048752 playedMs=15542` |
+| 歌词两行逐行扫光 | 系统字体 1.5、网易云《回不去的夏天》「在遥远的之后我们会在哪里相遇」折两行：`lyricsE1.png` 第一行部分点亮、第二行全灰；`lyricsE3.png` 第一行接近扫完、第二行仍未开始 |
+| 收藏夹弹层（未登录路径） | 网易云未登录 → 弹层显示「请先登录「网易云音乐」后再收藏」；点「新建收藏夹」打开短弹窗，软键盘弹出时输入框与「新建并收藏 / 取消」仍在可见区域；点新建 → 显示「请先登录「网易云音乐」后再收藏」，不崩溃 |
+| 新图标 / 应用名 | 桌面截图出现新 PRISM 棱镜分光图标；`aapt2 dump badging` → `application-label:'PRISM'`、`versionCode='5' versionName='0.2.0'` |
+
+### 19.4 真机验证（`FMBUDIXSHIPVEU95`，v0.1.3 → 覆盖安装 v0.2.0）
+
+| 项 | 结果 |
+|---|---|
+| 覆盖安装 & 数据保留 | `install -r` 成功；`versionName=0.2.0`；B 站仍「已登录 · 羨顔」；网易云 / B 站插件通过市场从 2.1.9 → 2.1.10、1.9.2 → 1.9.3，登录保持 |
+| 会话恢复 | v0.2.0 真机日志：`provider bilibili ready after 466ms` → `restored 3 items from playlist(3), pos=107350ms`，播放页直接显示上次歌曲/歌单（不再未知曲目）；后续多次重启均恢复成功 |
+| 最近播放闪退 | 修复前 crash buffer：`IllegalArgumentException: Key "bilibili:song:447946807" was already used`（20:19:59）；修复后 B 站菜单 → 最近播放正常打开，`RECENT · 哔哩哔哩音乐 · 3`，无崩溃日志 |
+| 收藏到收藏夹（写入 E2E） | 打开「收藏到收藏夹」列出默认收藏夹 244 首 / 攻略 1 首 / 区 4 首 / 1 3 首；点「默认收藏夹」→ 弹层关闭；重开弹层显示默认收藏夹 **245 首**（新增成功）；随后继续测试新建弹窗时手机锁屏，未再操作 |
+| 播放其它收藏夹歌曲 | 收藏夹「区」第一首（Supuber / 枪声音乐）点击后正常起播；此前 v0.2.0 恢复的收藏夹「1」歌曲也能正常播放；未再出现整列卡住（单首失败会跳过并提示；具体受限视频需在未锁屏时继续逐首确认） |
+
+### 19.5 构建、插件与发布
+
+- 六个修复版插件与 `market/index-v4.json` 校验一致：msr 1.0.1（`3be53059…`）、netease 2.1.10（`e7a9cedf…`）、qq 2.1.1（`365faad8…`）、kugou 2.1.2（`1228ea1f…`）、bodian 0.1.9（`6990ea7d…`）、bilibili 1.9.3（`38267e45…`）、rymusic 0.5.4（`17db6e4b…`）。
+- 离线验证：`test-compat-playlist.cjs`（`addToPlaylist` 逐首映射 `/playlist/tracks` add、`createPlaylist` 映射 `/playlist/create` 并回传 Playlist）、`test-compat-likedstate.cjs`（`likedState` 映射与返回 map）均 PASS；`VersionCompareTest` 5 组版本比较 PASS；`gradlew test` 全过。
+- Release APK：**52.30 MB**（54,839,211 B），SHA-256 `A42C8EDAA95754D166C398A985966697392A83CE2B0EBC09B577D59E1299072D`；签名证书 `CN=MUSE-PRISM`（SHA-256 `fd7963ac…`，沿用旧证书保证覆盖升级）；`versionCode 5 / versionName 0.2.0`；仅 arm64-v8a。
+- 发布资产：`PRISM-v0.2.0.apk`、`SHA256SUMS.txt`；`update.json` 写入版本 / 下载地址 / 大小 / SHA-256，App 内更新可读取。旧 Release v0.1.3 撤回，仅保留最新版。
+
+### 19.6 未验证 / 已知限制
+
+- 真机锁屏（PIN）后未继续操作：① 新建收藏夹成功路径的端到端（B 站 `/x/v3/fav/folder/add` 已由离线 mock + 插件代码确认，UI 未登录失败路径已验证，实际建文件夹 + 收藏只验证到「添加收藏夹」成功，未完成真机新建）；② 其余平台（网易云 / QQ / 酷狗 / 波点）登录态下的收藏夹写入 / 新建、平台喜欢状态点亮未逐一真机实测（共用同一 Rhine mutate 契约，离线 mock 已覆盖映射；QQ/酷狗/波点在真机未安装登录）。
+- B 站部分收藏夹里个别视频本身可能受限（失效 / 付费 / 地区 / 非音乐稿件）：现在会明确提示或跳过，不会卡住整列；若用户遇到具体歌曲仍失败，需要该歌的报错信息进一步判断是否插件 CDN/风控问题。
+- 播放列表的「下一首」标注按显示计划计算；若计划中某首在后台解析失败被跳过，实际下一首可能与标注差一位（当前曲播放不受影响）。
+- App 内更新 E2E（旧版本 → 检查更新 → 下载 → 系统安装）在发布后于模拟器用低版本测试包验证；真机未重复走安装确认（避免干扰手机使用）。
+- 开屏动画与过渡按用户要求保持原样，仍使用原 MUSE PRISM 光环字标；应用名 / 桌面图标 / 界面品牌已改为 PRISM。

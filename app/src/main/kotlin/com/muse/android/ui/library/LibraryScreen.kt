@@ -378,7 +378,7 @@ private fun LocalLibraryError(
         BaEmptyState(
             title = "无法读取本地音乐",
             message = if (permission) {
-                "请在系统设置中允许 MUSE 访问音频文件，然后重新扫描。"
+                "请在系统设置中允许 PRISM 访问音频文件，然后重新扫描。"
             } else {
                 "扫描时出了点问题，请稍后重试。"
             },

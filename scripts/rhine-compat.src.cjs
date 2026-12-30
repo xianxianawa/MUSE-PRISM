@@ -959,14 +959,62 @@ function createRhineApi(factory, opts) {
                 mapped.rawCount = mapped.items.length;
                 return mapped;
             }
-            case 'likeSong': {
-                if (!hasOp('mutate')) throw museError('UNSUPPORTED', '该插件不支持收藏写入');
-                await rhine('mutate', ['/like', { id: str(a.id), like: !!a.like }]);
-                return {};
-            }
-            case 'addToPlaylist': {
-                throw museError('UNSUPPORTED', '该插件暂不支持添加到歌单');
-            }
+              case 'likeSong': {
+                  if (!hasOp('mutate')) throw museError('UNSUPPORTED', '该插件不支持收藏写入');
+                  await rhine('mutate', ['/like', { id: str(a.id), like: !!a.like }]);
+                  return {};
+              }
+              case 'likedState': {
+                  // 平台侧「是否已喜欢/已收藏」：Rhine 各插件统一 op likedState([ids]) → { [id]: 'subscribed' | 'not-subscribed' | 'unknown' }
+                  if (!hasOp('likedState')) return {};
+                  const ids = (Array.isArray(a.ids) ? a.ids : [a.ids]).map((v) => str(v)).filter(Boolean);
+                  if (!ids.length) return {};
+                  const res = await rhine('likedState', [ids]);
+                  return res && typeof res === 'object' && !Array.isArray(res) ? res : {};
+              }
+              case 'addToPlaylist': {
+                  // Rhine 各插件的共同写契约：mutate('/playlist/tracks', { pid, tracks, op })
+                  // （B 站 / 网易云 / QQ / 酷狗 / 波点 均已实现；单首曲目逐首调用，便于插件确认结果）
+                  if (!hasOp('mutate')) throw museError('UNSUPPORTED', '该插件不支持编辑歌单');
+                  const pid = str(a.playlistId);
+                  const songIds = (Array.isArray(a.songIds) ? a.songIds : [a.songIds]).map((v) => str(v)).filter(Boolean);
+                  if (!pid || !songIds.length) throw museError('INVALID_ARGUMENT', '歌单或歌曲参数无效');
+                  for (const track of songIds) {
+                      await rhine('mutate', ['/playlist/tracks', { pid, tracks: track, op: 'add' }]);
+                  }
+                  return {};
+              }
+              case 'createPlaylist': {
+                  if (!hasOp('mutate')) throw museError('UNSUPPORTED', '该插件不支持新建收藏夹');
+                  const name = str(a.name).trim();
+                  if (!name) throw museError('INVALID_ARGUMENT', '收藏夹名称不能为空');
+                  const res = await rhine('mutate', ['/playlist/create', { name }]);
+                  // 各插件返回形态略有差异：{ item, playlist } / { playlist } / { id, name } / 直接实体
+                  let raw = res && typeof res === 'object' ? (res.item || res.playlist || null) : null;
+                  if (!raw && res && typeof res === 'object') {
+                      if (res.id !== undefined || res.tid !== undefined || res.playlistId !== undefined) raw = res;
+                      else if (res.body && typeof res.body === 'object') raw = res.body.playlist || res.body.item || res.body;
+                  }
+                  let mapped = mapPlaylist(raw);
+                  if (!mapped) {
+                      // 网易云等插件创建后只回 id / 不回完整实体：回读一次用户歌单，按名称（或最新）定位
+                      try {
+                          let uid = '';
+                          try {
+                              const acc = await rhine('account', []);
+                              if (acc && typeof acc === 'object') uid = str(acc.uid !== undefined ? acc.uid : acc.id !== undefined ? acc.id : acc.mid);
+                          } catch (e) { /* ignore */ }
+                          const listRes = await rhine('userPlaylists', uid ? [uid] : []);
+                          const page = Array.isArray(listRes) ? { items: listRes } : listRes;
+                          const items = mapItems(page && page.items, mapPlaylist);
+                          mapped = items.find((p) => p.title === name) || items[0] || null;
+                      } catch (e) {
+                          logFn('[rhine] reload playlists after create failed', e && e.message);
+                      }
+                  }
+                  if (!mapped) throw museError('UPSTREAM', '收藏夹已创建，但未能读取新建收藏夹信息');
+                  return mapped;
+              }
 
             default:
                 throw museError('UNSUPPORTED', `MUSE 适配层不支持操作：${op}`);

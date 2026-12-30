@@ -194,7 +194,7 @@ private fun AboutCard(version: String, platformName: String?) {
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BaTag("MUSE · PRISM", style = BaTagStyle.Navy)
+                BaTag("PRISM", style = BaTagStyle.Navy)
                 Spacer(Modifier.width(MuseSpacing.sm))
                 BaTag("v$version", style = BaTagStyle.Cyan)
             }

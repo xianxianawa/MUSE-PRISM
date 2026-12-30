@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -32,14 +33,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
@@ -282,18 +285,44 @@ private fun KaraokeLine(
             color = BaColors.Navy.copy(alpha = 0.28f),
             textAlign = TextAlign.Start,
         )
+        var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = line.text,
             style = style,
             color = BaColors.Navy,
             textAlign = TextAlign.Start,
+            onTextLayout = { layout = it },
             modifier = Modifier.drawWithContent {
-                val cut = size.width * progress
-                if (cut > 0f) {
-                    clipRect(left = 0f, top = 0f, right = cut, bottom = size.height) {
-                        this@drawWithContent.drawContent()
-                    }
+                if (progress >= 1f) {
+                    drawContent()
+                    return@drawWithContent
                 }
+                val lr = layout ?: return@drawWithContent
+                if (lr.lineCount <= 0) return@drawWithContent
+                // 逐行裁剪：一行歌词折成两行时，按「先第一行从左到右、再第二行从左到右」的顺序扫光；
+                // 旧实现用整块矩形裁剪，会把上下两行同时从左往右揭开（用户反馈的“上下一起扫”）。
+                // 每行按显示宽度分配扫光时长，行内速度一致。
+                val widths = (0 until lr.lineCount).map { i ->
+                    (lr.getLineRight(i) - lr.getLineLeft(i)).coerceAtLeast(0f)
+                }
+                val total = widths.sum()
+                if (total <= 0f) return@drawWithContent
+                var remaining = total * progress
+                val clip = Path()
+                for (i in 0 until lr.lineCount) {
+                    if (remaining <= 0f) break
+                    val w = widths[i]
+                    if (w > 0f) {
+                        val left = lr.getLineLeft(i)
+                        val top = lr.getLineTop(i)
+                        val bottom = lr.getLineBottom(i)
+                        val drawW = remaining.coerceAtMost(w)
+                        if (drawW > 0f) clip.addRect(Rect(left, top, left + drawW, bottom))
+                    }
+                    remaining -= w
+                }
+                if (clip.isEmpty) return@drawWithContent
+                clipPath(clip) { this@drawWithContent.drawContent() }
             },
         )
     }
