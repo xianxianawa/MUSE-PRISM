@@ -13,7 +13,9 @@ MUSE 是一款以多音源整合为核心、采用蔚蓝档案（Blue Archive）
 
 - **打开就是播放器**：启动直接进播放页，恢复上次曲目和进度（暂停态），点一下播放即续播。在任意列表点歌起播后也会自动跳回播放页；所有其他功能从顶栏 ≡ 菜单 / 🔍 搜索 / ⚙ 设置 进。
 - **红心收藏**：播放页标题旁点 ♥ 即可收藏到本机「我的收藏」（所有平台通用，塞壬唱片 / 本地音乐也能收藏）；网易云 / QQ / 酷狗 / 波点 / 哔哩哔哩还会尽力同步到平台「我喜欢的音乐」。
-- **在线音源按需安装**：首次安装**只保留本地音乐**，不自动装任何在线音源插件。需要哪个音源，在「设置（播放页右上角 ⚙）→ 音乐来源 → 第三方平台插件 / 插件市场」里按需安装：塞壬唱片（MUSE 自己的官方插件）+ Rhine 插件市场的网易云音乐 2.1.9 / QQ 音乐 2.1.0 / 酷狗音乐 2.1.1 / 波点音乐 0.1.8 / 哔哩哔哩音乐 1.9.1（另 B站&YouTube 仅桌面平台，Android 自动隐藏）。插件市场默认指向 **MUSE 自建市场**（本仓库 `market/`），镜像 Rhine 全部 6 个 MIT 插件；旧版 MUSE 网易云 / 酷狗 / QQ 音乐插件不再上架，避免同名重复。每个平台独立的账号、歌单、发现页，切换互不干扰。
+- **在线音源按需安装**：首次安装**只保留本地音乐**，不自动装任何在线音源插件。需要哪个音源，在「设置（播放页右上角 ⚙）→ 音乐来源 → 第三方平台插件 / 插件市场」里按需安装：塞壬唱片（MUSE 自己的官方插件）+ Rhine 插件市场的网易云音乐 2.1.9 / QQ 音乐 2.1.0 / 酷狗音乐 2.1.1 / 波点音乐 0.1.8 / 哔哩哔哩音乐 1.9.2（MUSE 修复版；另 B站&YouTube 仅桌面平台，Android 自动隐藏）。插件市场默认指向 **MUSE 自建市场**（本仓库 `market/`），镜像 Rhine 全部 6 个 MIT 插件；旧版 MUSE 网易云 / 酷狗 / QQ 音乐插件不再上架，避免同名重复。每个平台独立的账号、歌单、发现页，切换互不干扰。
+- **在线播放更稳、更省请求**：在收藏夹 / 专辑 / 歌单点一首歌，只先解析你点的那一首并立即起播，其余曲目在后台逐首补进队列；启动恢复只重建当前曲附近少量在线曲目（本地曲目全部保留）。哔哩哔哩 1.9.2 插件补齐 2026 年 `playurl` 风控参数、412 时回退旧接口、Cookie 去重，并放行 `mountaintoys.cn` 等新 CDN / 优先使用 `bilivideo` 备用地址。
+- **登录会被保留**：重装、禁用、升级插件不再清空登录 Cookie；只有用户显式「退出登录」或卸载插件才清除。切换平台的入口统一只在「⚙ → 音乐来源」，「我的歌单」里不再重复放切换按钮。
 - **PRISM 播放内核**：Media3 + MediaSessionService，后台播放 / 通知栏 / 锁屏控制，随机 / 循环 / 竖向音量面板，逐字扫光歌词。
 - **本地曲库**：扫描本地音频，支持系统文件选择器「导入」多选音频（复制进应用目录、读取标签与内嵌封面、自动去重），按专辑 / 歌手浏览，最近播放。
 - **蔚蓝档案风格视觉**：开屏动画、全局点击特效、BA 风格卡片与配色，Compose 原生实现。
@@ -36,7 +38,8 @@ MUSE-Android/
 │   ├── noderuntime/     # 内嵌 Node.js 运行时（JNI → worker.cjs，JSON-line 协议）
 │   └── plugin/          # .museplugin 清单解析、ZIP 校验安装、插件市场
 ├── plugins/             # 音源插件源码（msr 为 MUSE 自己的插件；netease / kugou / qqmusic 为旧版参考；echo 测试），esbuild 打包成 plugin.cjs
-├── market/              # MUSE 自建插件市场（index.json + packages + plugins 清单；build-muse-market.mjs 生成）
+├── market/              # MUSE 自建插件市场（index.json / index-v3.json + packages + plugins 清单；build-muse-market.mjs 生成）
+├── market-overrides/    # 本地修复版插件（如 bilibili 1.9.2：风控参数 / 412 回退 / 新 CDN 白名单）与补丁说明
 ├── scripts/             # 插件打包 / 解包、市场索引、Node 运行时拉取、稳定性测试脚本
 ├── docs/                # 审计报告、技术方案、实施计划、ADR、品牌规范、截图
 └── gradle/libs.versions.toml
@@ -194,10 +197,11 @@ MUSE 构建产物包含以下第三方组件（版本以各插件 `package.json`
 Gradle 依赖的许可证随 APK 的 `META-INF` 保留；上述 Node 组件与 `libnode.so` **不会**自动进入 `META-INF`，
 其完整许可证清单与版权声明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)，逐项审计过程见 `docs/MUSE_THIRD_PARTY_AUDIT.md`。
 
-**自建插件市场**：App 的插件市场默认地址是本仓库 `market/index.json`（jsDelivr 为主、GitHub raw 为备，最后兜底回 Rhine 官方市场）。`market/` 由 `scripts/build-muse-market.mjs` 生成：
+**自建插件市场**：App 的插件市场默认地址是本仓库 `market/index-v3.json`（gcore jsDelivr 为主、testingcf / fastly / GitHub raw 为备，最后兜底回 Rhine 官方市场）。`market/` 由 `scripts/build-muse-market.mjs` 生成：
 
 - MUSE 官方插件：塞壬唱片（`msr` 1.0.0）
-- Rhine 插件市场（MIT）镜像：netease 2.1.9 / qq 2.1.0 / kugou 2.1.1 / bodian 0.1.8 / bilibili 1.9.1 / rymusic 0.5.4（逐个文件按 manifest sha256/size 校验；包内 LICENSE / THIRD-PARTY-NOTICES / sbom 原样保留）
+- Rhine 插件市场（MIT）镜像：netease 2.1.9 / qq 2.1.0 / kugou 2.1.1 / bodian 0.1.8 / rymusic 0.5.4（逐个文件按 manifest sha256/size 校验；包内 LICENSE / THIRD-PARTY-NOTICES / sbom 原样保留）
+- MUSE 修复版（`market-overrides/`）：bilibili 1.9.2（基于上游 1.9.1 + 上游 PR #22 重定向修复；补齐 `playurl` 风控参数、412 回退旧端点、Cookie 去重、放行 `*.mountaintoys.cn` 新 CDN 并优先 `bilivideo` 备用地址）。补丁全文与说明见 `market-overrides/`。
 - 不随 APK 内置：上述 6 个插件都在市场里按需安装（`rymusic` 仅声明桌面平台，Android 市场自动隐藏）
 
 也可以在「插件管理 → 市场地址 → 点按修改」里改回 Rhine 官方市场地址。镜像插件版权归各作者所有，许可证见各插件包内 `LICENSE`。

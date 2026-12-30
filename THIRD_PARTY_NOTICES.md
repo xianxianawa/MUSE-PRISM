@@ -121,10 +121,12 @@ App 默认插件市场（本仓库 `market/`）镜像了 [Rhine-Music-Database/R
 | `qq` | 2.1.0 | Qoder local | MIT |
 | `kugou` | 2.1.1 | Rhine Lab | MIT（含 KuGouMusicApi 声明，随包保留） |
 | `bodian` | 0.1.8 | Rhine Lab | MIT |
-| `bilibili` | 1.9.1 | Qoder local | MIT |
+| `bilibili` | 1.9.2（MUSE 修复版） | Qoder local | MIT |
 | `rymusic` | 0.5.4 | Rhine Lab | MIT |
 
 MIT 许可证全文：https://opensource.org/licenses/MIT
+
+`bilibili 1.9.2` 是基于上游 `bilibili 1.9.1`（MIT，版权归原作者）的 MUSE 修改版，并合并了上游 PR #22（本地代理跟随 CDN 重定向，未合并时由 MUSE 先行集成）：补齐 `playurl` 风控参数、412 回退旧接口、Cookie 去重、放行新 CDN 域名并优先使用备用地址。修改版以独立 `.museplugin` 放在本仓库 `market-overrides/`（市场包 `market/packages/bilibili-1.9.2.museplugin`），保留原 `LICENSE`，完整补丁见 `market-overrides/bilibili-1.9.2-plugin.patch`，说明见 `market-overrides/README.md`。
 
 ---
 

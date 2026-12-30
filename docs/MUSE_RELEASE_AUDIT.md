@@ -531,3 +531,66 @@ QQ / 酷狗歌手页 · QQ / 酷狗歌曲详情（op 名错配）· QQ / 酷狗�
 ### 17.3 发布
 
 GitHub Release `v0.1.2`（替代 v0.1.1 并撤回 v0.1.1）；手机覆盖升级 v0.1.2（已有插件与设置保留）；三处备份同步更新为 v0.1.2 发布物 + 最新 git bundle。
+
+---
+
+## 18. 阶段十五 v0.1.3：B 站收藏夹 412/403、点歌请求风暴、重装掉登录、切源后菜单空白（2026-12-30）
+
+### 18.1 用户反馈与现场
+
+- 新手机（`FMBUDIXSHIPVEU95`）上，从插件市场装好并登录哔哩哔哩音乐后，打开收藏夹（默认收藏夹 244 首，滑到 #188–197）**点歌打不开/播放不了**；有的歌能放、有的放不了。
+- 现场 `logcat`：`[muse-worker] dispatch failed bilibili resolvePlayback Error: 请求过于频繁，已被 B 站拦截，请稍后重试`（HTTP 412 / 风控）；一次点击出现 3 个并发解析全部失败。
+- 追加反馈：**切完音乐源后按返回、再点左上角 ≡，整个页面只剩蓝色背景（像卡死）**；以及「我的歌单」里仍有切换平台按钮。
+
+### 18.2 根因（全部定位）
+
+| # | 问题 | 根因 |
+|---|---|---|
+| 1 | 点歌 412 / 请求风暴 | 旧 `CollectionDetailViewModel.play()` 把已加载的 `ui.songs` 整个交给 `OnlinePlaybackController.playAll()`，对全部曲目并发 `resolveItem`（每首 view + playurl）。收藏夹首屏 50 首 ≈ 100 个请求，加载全部 244 首后接近 400 个；打开收藏夹 `favoriteDetail` 又连发 10–13 次列表请求；启动恢复会把整个在线队列全部重新解析；喜欢的音乐「播放全部」一次解析 100 首。300ms 间隔连续请求，直接触发 B 站风控 412。 |
+| 2 | playurl 风控参数缺失 | 插件 bilibili 1.9.1 的 `playurl` 只发 `bvid/cid/fnval/fnver/fourk/qn/platform`，缺 2026 年网关要求的 `dm_img_list/dm_img_str/dm_cover_img_str/dm_img_inter`、`web_location`、`avid`（yt-dlp #14830、BiliNote #397/#410 等实测缺参数即 412）。 |
+| 3 | Cookie 重复 | 插件 `requestCookie()` / `zoneRequest()` 等把游客 `buvid3/buvid4/b_nut` 无条件追加在宿主（登录后）Cookie 后，形成同名重复 Cookie（downkyicore 同类现场：view 200 → playurl 412）。 |
+| 4 | 有的歌 403 | B 站把部分音频地址分到新 PCDN 节点 `b-xxxx.edge.mountaintoys.cn:端口`；插件本机音频代理 `allowedCdn()` 只认 bilivideo / akamaized / szbdyd，直接以 403 拒绝。现场抓到该域名；同 URL 用插件相同 UA/Referer 在电脑上请求为 200。 |
+| 5 | 重装插件掉登录 | `ProviderRegistry.unregister()` 与 `shutdown()` 调用了 `Provider.logout()`；插件重装/禁用/升级时 `NodeProviderManager.sync()` 会先 unregister。Rhine 兼容层的 `logout` 把 `ctx.credentials` 所有键写成空串并回写保险箱 → `SESSDATA/bili_jct/...` 全变空字符串（`host.cookies()` 仍有键、值为空），之后 `nav` 返回 -101，必须重新扫码。诊断插件重装后实测复现。 |
+| 6 | 切源后菜单空白 | 不是 ANR（`lastanr` 无记录、背景动画仍 120fps）。切源后按返回，音乐来源页还在退场动画中仍接收点击；紧接着点左上角 ≡，实际落在退场页的返回按钮上，第二次 `popBackStack()` 把起始页 `PLAYER` 也弹出，NavHost 空栈只剩根背景。录屏与真机均可按 `切源 → 返回 → 0.35s 后点左上角` 稳定复现。 |
+| 7 | 我的歌单多余入口 | v0.1.1 在无平台歌单的音源收藏页加了「切换平台」按钮，在不支持歌单的平台加了「去音乐来源切换」按钮，与「切换平台入口只在设置」的设计不一致。 |
+
+### 18.3 v0.1.3 改动
+
+- **插件 bilibili 1.9.2（MUSE 修复版，`market-overrides/`）**，基于上游 1.9.1 + 上游 PR #22（CDN 302 跟随）：
+  - `playurlPayload()` 补 `dm_img_list` / 随机 base64 `dm_img_str` / `dm_cover_img_str` / `dm_img_inter` / `avid` / `web_location=1315873` / `gaia_source` / `isGaiaAvoided` / `try_look`，全部参与 WBI 签名；
+  - WBI playurl 返回 `bilibili.rate-limited` 时单次回退旧 `/x/player/playurl`；
+  - Cookie 按名合并去重（宿主优先、缺省才用游客 buvid），统一 `requestCookie()` 四处拼接；
+  - `allowedCdn()` 增补 `*.mountaintoys.cn` / `*.bilivideo.net` / `*.acgvideo.com` / `*.hdslb.com`；`chooseStreamUrl()` 优先使用白名单内非 PCDN 的 `backupUrl`（bilivideo 标准 CDN），主地址兜底。
+- **自建市场**：新增 `market/index-v3.json`（gcore / testingcf / fastly / raw 均指向 v3；保留 `index-v2.json` 和旧包给旧客户端）；App `/plugin` 默认地址改为 `index-v3.json`；`scripts/build-muse-market.mjs` 支持 `market-overrides/` 覆盖包并保留旧版本文件。
+- **App 懒解析队列**：
+  - 新增 `OnlinePlaybackController.playProgressive()`：只先解析点击曲目立即起播，随后后台逐首补队列（先之后曲目 append，再之前曲目倒序 prepend 保持原列表顺序）；单曲失败跳过提示；限流仅退避 3s 重试一次，仍失败则停止补队列并提示（当前播放不受影响）。
+  - 收藏夹/专辑/歌单（`CollectionDetailViewModel.play`）、喜欢的音乐「播放全部」与预览点歌（`OnlineLibraryViewModel.playLiked`、`OnlineLibraryScreen`）全部改走懒解析。
+  - `PlaybackSessionRestorer`：在线曲目只恢复当前曲之后 5 首、之前 2 首（本地曲目全部保留）；`PlatformSession.switchTo` 调 `cancelPending()` 取消后台补队列。
+- **登录保留**：`ProviderRegistry.unregister()` / `shutdown()` 不再 `logout()`；仅显式「退出登录」和 `PluginViewModel.uninstall()`（清凭据）会清除。`rhine-compat` 忽略 `Set-Cookie` 空值，避免异常响应清空本地登录态；`.museplugin` 安装器本身不碰凭据。
+- **导航守卫**：`MuseApp` 所有页面的 `onBack` 改为 `popFrom(entry)`：只有该 `NavBackStackEntry` 仍是当前 entry 才 `popBackStack()`；退场动画中的旧页面点击无效，不再把 PLAYER 弹出。
+- **我的歌单**：移除 `FavoritesPlaylistsScreen` 的「切换平台」按钮与 `onOpenSettings`；移除 `OnlineLibraryScreen` 不支持分支的「去音乐来源切换」按钮；删除未使用的 `PlaylistsNeedOnlineScreen`。
+- 限流文案：「音源请求过于频繁（触发风控限流），请等待约 2 分钟后再试，期间不要连续切歌」。
+
+### 18.4 验证
+
+| 项 | 结果 |
+|---|---|
+| 插件离线 mock（`final-mock.cjs`，无外网） | 通过：签名含全部风控参数且 `w_rid` 覆盖；412 → 旧端点回退成功；Cookie 无重复、宿主 buvid 优先；`mountaintoys.cn` 被接受、主地址为 PCDN 时优先选 `bilivideo` 备用地址 |
+| `gradlew test` + `:app:assembleRelease` | 全过（exit 0）；新增 `unregister/register/shutdown 不触发 logout` 单测 |
+| 模拟器 v0.1.3 debug：导航 | 切源后 0.5s 返回、0.35s 后点菜单位置 → 留在播放页（第二次点击被丢弃）；再点一次正常打开菜单 |
+| 模拟器：我的歌单 | 塞壬唱片收藏页只剩「去发现页听歌」，无「切换平台」 |
+| 模拟器：市场 + bilibili 1.9.2 | 加载 `index-v3.json` → 6 个插件；安装 bilibili 1.9.2 → `loaded bilibili 1.9.2`；切到 B 站发现页点歌 → 正常播放（PLAYING，进度 0:08/0:14），无 412/403 |
+| 模拟器：懒解析队列 | 塞壬 2 首专辑点第 1 首 → 只发 2 次 `resolvePlayback`（点击曲 + 后台第 2 首，约 0.6s 后串行）；点下一首 → 正常播到第 2 首 |
+| 真机（`FMBUDIXSHIPVEU95`）v0.1.2 复现 | 切源后快速返回+点菜单位置 → 只剩背景、UI 无节点、背景 120fps、无 ANR（录屏与现场一致） |
+| 真机 v0.1.3：导航/我的歌单 | 快速返回+点菜单位置 → 留在播放页不空白，再次点菜单正常打开；本地音乐收藏页无切换按钮 |
+| 真机 v0.1.3：bilibili 1.9.2 + 登录 | 卸载 1.9.4 诊断包 → 市场安装 1.9.2（`loaded bilibili 1.9.2`）→ 扫码登录「已登录 · 羨顔」→「我喜欢的音乐」244 首 → 打开默认收藏夹点歌 → 正常播放（截图 0:09/5:15、`media_session` PLAYING）；无 `dispatch failed` / 412 / 403 / Playback error |
+| 真机 v0.1.3：重装不掉登录 | 市场「重新安装」bilibili 1.9.2 → `loaded bilibili 1.9.2`；设置页与「我的歌单」仍为「已登录 · 羨颜」，正在播放的歌曲继续播放、未掉登录 |
+| Release APK | **52.23 MB**（54,772,247 B），SHA-256 `3A13ABB1C2F21F9EF2686D23A47BFE4D73A5B351570A0D95AD87AA90AD426C4C`；`CN=MUSE-PRISM` 签名校验通过；`versionCode 4 / 0.1.3` |
+
+> 说明：真机已匿名验证插件播放 + 登录后收藏夹播放成功；P0 风控参数与 P1 旧接口回退由离线 mock 精确断言，真机 412 是否彻底消失以登录态下连续点歌不再报错为准（本次验证未再出现 412）。
+
+### 18.5 发布与备份
+
+- GitHub Release `v0.1.3`（v0.1.2 撤回）；附件 `MUSE-PRISM-v0.1.3.apk`、`SHA256SUMS.txt`。
+- 三处备份（桌面 / OneDrive 文档 / D 盘）更新为 v0.1.3 发布物 + 最新 git bundle（含 main 与本地旧历史）。
+- 过程材料：`.build-logs/upstream/REPORT.md`（412 上游调研）、`.build-logs/cookie-flow.md`（Cookie/掉登录/请求链分析）、`market-overrides/README.md`（插件修复说明与补丁）、录屏抽帧与真机截图。
