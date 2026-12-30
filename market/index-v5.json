@@ -1,0 +1,131 @@
+{
+    "schemaVersion": 1,
+    "plugins": [
+        {
+            "id": "msr",
+            "name": "塞壬唱片",
+            "description": "鹰角官方 · 搜索 · 歌词 · WAV 无损播放 · 专辑（MUSE 维护版：分页 / 缓存 / 限流映射）",
+            "version": "1.0.1",
+            "publisher": "MUSE",
+            "license": "MIT",
+            "path": "plugins/msr",
+            "entry": {
+                "file": "plugin.cjs"
+            },
+            "files": [],
+            "package": {
+                "url": "packages/msr-1.0.1.museplugin",
+                "size": 6918,
+                "sha256": "3be53059b4c40c1851b629cfdbc77992ce6a21010e43180ab34d339114042b70"
+            }
+        },
+        {
+            "id": "netease",
+            "name": "网易云音乐",
+            "description": "搜索 · 个人音乐 · 推荐 · 播放 · 歌单编辑（MUSE 加固：429/401 错误码 · 二维码登录轮询 · 1000 首以上歌单补全）",
+            "version": "2.1.10",
+            "publisher": "Rhine Lab",
+            "license": "MIT",
+            "path": "plugins/netease",
+            "entry": {
+                "file": "plugin.cjs"
+            },
+            "files": [],
+            "package": {
+                "url": "packages/netease-2.1.10.museplugin",
+                "size": 3198253,
+                "sha256": "e7a9cedf0db2caded5f538e9ede3408e82f4aa4bfb524d93a5aac2eef63df277"
+            }
+        },
+        {
+            "id": "qq",
+            "name": "QQ 音乐",
+            "description": "全类搜索 · 每日推荐 · 个人音乐 · 歌单编辑（MUSE 加固：去除 3200 固定监听 · 歌单元数据 · tc.qq.com 域名）",
+            "version": "2.1.1",
+            "publisher": "Rhine Lab",
+            "license": "MIT",
+            "path": "plugins/qq",
+            "entry": {
+                "file": "plugin.cjs"
+            },
+            "files": [],
+            "package": {
+                "url": "packages/qq-2.1.1.museplugin",
+                "size": 715349,
+                "sha256": "365faad8f2d095a7445e2d3a3e1757f91703a151e9ac5f03c5cc8b213687b881"
+            }
+        },
+        {
+            "id": "kugou",
+            "name": "酷狗音乐",
+            "description": "标准版 / 概念版 · 搜索 · 收藏 · 评论 · 播放（MUSE 修复版：登录凭据 / 多源回退 / 限流映射）",
+            "version": "2.1.2",
+            "publisher": "Rhine Lab",
+            "license": "MIT",
+            "path": "plugins/kugou",
+            "entry": {
+                "file": "plugin.cjs"
+            },
+            "files": [],
+            "package": {
+                "url": "packages/kugou-2.1.2.museplugin",
+                "size": 317015,
+                "sha256": "1228ea1f5c22bc1fe86a7eb17c2a9aba2bc5e57aa9dcca72d751a0e5cd10998a"
+            }
+        },
+        {
+            "id": "bodian",
+            "name": "波点音乐",
+            "description": "搜索 · 播放 · 歌词 · 歌单（MUSE 修复版：请求收敛 / 限流映射 / 播放回退）",
+            "version": "0.1.9",
+            "publisher": "Rhine Lab",
+            "license": "MIT",
+            "path": "plugins/bodian",
+            "entry": {
+                "file": "plugin.cjs"
+            },
+            "files": [],
+            "package": {
+                "url": "packages/bodian-0.1.9.museplugin",
+                "size": 30120,
+                "sha256": "6990ea7df260d4ec61a414e04ad2d3fae9ff238ba23eb2f8086f5dbe9089cabe"
+            }
+        },
+        {
+            "id": "bilibili",
+            "name": "哔哩哔哩音乐",
+            "description": "B 站音乐 · 视频音轨 · 大会员无损（MUSE 修复版：风控参数 / 新 CDN / 412 回退 / 最新音乐）",
+            "version": "1.9.4",
+            "publisher": "Qoder local",
+            "license": "MIT",
+            "path": "plugins/bilibili",
+            "entry": {
+                "file": "plugin.cjs"
+            },
+            "files": [],
+            "package": {
+                "url": "packages/bilibili-1.9.4.museplugin",
+                "size": 35847,
+                "sha256": "35205d565df1c211b9ba23abce6d0090454857740710adfcd6813f1215fd458a"
+            }
+        },
+        {
+            "id": "rymusic",
+            "name": "B站 & YouTube",
+            "description": "聚合 B 站与 YouTube 的统一搜索、播放、点赞与跨平台歌单插件",
+            "version": "0.5.4",
+            "publisher": "ranrylios",
+            "license": "MIT",
+            "path": "plugins/rymusic",
+            "entry": {
+                "file": "plugin.cjs"
+            },
+            "files": [],
+            "package": {
+                "url": "packages/rymusic-0.5.4.museplugin",
+                "size": 558276,
+                "sha256": "17db6e4bdbc018174c2d492108262c34b8a829912d0751939a37c6522d584fde"
+            }
+        }
+    ]
+}

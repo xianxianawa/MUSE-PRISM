@@ -20,7 +20,8 @@ PRISM（棱镜，原 MUSE·PRISM）是一款以多音源整合为核心、采用
 - **最近播放按模块过滤**：只显示当前音源模块的最近播放，切平台自动切换；历史上同一首歌重复播放的记录会去重，不再因列表 key 冲突闪退。单独点播 / 播完 / 暂停也会写入播放历史（塞壬等无时长元数据的插件用实际播放时长兜底）。
 - **歌词逐行扫光**：长句折成两行时先扫完第一行再扫第二行，不再上下两行一起扫；Enhanced LRC 逐词高亮保留。
 - **App 内检查更新**：⚙ 设置（音乐来源）页底部「应用更新」→ 检查 GitHub 最新 Release → 显示版本说明 → 下载 APK（SHA-256 校验）→ 自动拉起系统安装；覆盖升级保留登录、插件与设置。缺「安装未知应用」权限时先跳系统授权页，返回后自动继续。
-- **在线音源按需安装**：首次安装**只保留本地音乐**，不自动装任何在线音源插件。市场默认指向本仓库 `market/index-v4.json`（gcore jsDelivr 主 / testingcf·fastly / GitHub raw 备）：塞壬唱片 msr 1.0.1、网易云 2.1.10、QQ 音乐 2.1.1、酷狗 2.1.2、波点 0.1.9、哔哩哔哩 1.9.3、B站&YouTube 0.5.4（仅桌面平台，Android 隐藏）。不再自动兜底回 Rhine 官方旧版市场（避免新装用户拿到旧插件），仍可在「市场地址」手动改回。
+- **在线音源按需安装**：首次安装**只保留本地音乐**，不自动装任何在线音源插件。市场默认指向本仓库 `market/index-v5.json`（gcore jsDelivr 主 / testingcf·fastly / GitHub raw 备）：塞壬唱片 msr 1.0.1、网易云 2.1.10、QQ 音乐 2.1.1、酷狗 2.1.2、波点 0.1.9、哔哩哔哩 1.9.4、B站&YouTube 0.5.4（仅桌面平台，Android 隐藏）。不再自动兜底回 Rhine 官方旧版市场（避免新装用户拿到旧插件），仍可在「市场地址」手动改回。
+- **哔哩哔哩分 P 视频**：收藏夹 / 我喜欢的音乐里的多 P 视频会展开为 `标题 · P1`、`P2`… 多首（P1 沿用 `aid`，P2+ 用 `aid_p2`…）；每首都按对应 P 的 cid 播放，可单独点播也可「播放全部」连续播完；歌词 / 收藏 / 喜欢状态 / 加收藏夹自动按原视频处理。上限 100 P。
 - **全音源审计加固**：六个修复版插件覆盖酷狗凭据键错位（rhine-compat 凭据映射）、多 CDN 主备切换、VIP 无权限不再放大重试、网易云 / QQ 错误码与 429 映射、QQ 停用 `0.0.0.0:3200` 固定监听、塞壬分页与缓存、B 站 2026 playurl 风控参数 / 412 回退 / 新 CDN 放行 / 最新音乐等；审计报告见 `docs/plugin-audit/`。
 - **在线播放更稳、更省请求**：收藏夹 / 歌单 / 专辑点歌只预解析点的那首 + 后 4 首 + 前 2 首，随播放推进逐批补队列；启动恢复只解析当前曲附近少量曲目（本地曲目全部保留）；恢复期间用户新点歌会立即放弃旧恢复任务。
 - **登录会被保留**：重装、禁用、升级插件不再清空登录 Cookie；只有显式「退出登录」或卸载插件才清除。
@@ -46,8 +47,8 @@ MUSE-Android/
 │   ├── noderuntime/     # 内嵌 Node.js 运行时（JNI → worker.cjs，JSON-line 协议）
 │   └── plugin/          # .museplugin 清单解析、ZIP 校验安装、插件市场
 ├── plugins/             # 音源插件源码（msr 为 MUSE 自己的插件；netease / kugou / qqmusic 为旧版参考；echo 测试），esbuild 打包成 plugin.cjs
-├── market/              # PRISM 插件市场（index.json / index-v4.json + packages + plugins 清单；build-muse-market.mjs 生成）
-├── market-overrides/    # 六个 PRISM 修复版插件（bilibili 1.9.3 / kugou 2.1.2 / bodian 0.1.9 / msr 1.0.1 / netease 2.1.10 / qq 2.1.1）与补丁说明
+├── market/              # PRISM 插件市场（index.json / index-v5.json + packages + plugins 清单；build-muse-market.mjs 生成）
+├── market-overrides/    # 六个 PRISM 修复版插件（bilibili 1.9.4 / kugou 2.1.2 / bodian 0.1.9 / msr 1.0.1 / netease 2.1.10 / qq 2.1.1）与补丁说明
 ├── update.json          # App 内更新清单（版本 / APK 地址 / 大小 / SHA-256；发版时同步）
 ├── scripts/             # 插件打包 / 解包、市场索引、Node 运行时拉取、稳定性测试脚本
   ├── docs/                # 审计报告、技术方案、实施计划、ADR、品牌规范、插件审计（plugin-audit/）、截图
@@ -206,11 +207,11 @@ PRISM 构建产物包含以下第三方组件（版本以各插件 `package.json
 Gradle 依赖的许可证随 APK 的 `META-INF` 保留；上述 Node 组件与 `libnode.so` **不会**自动进入 `META-INF`，
 其完整许可证清单与版权声明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)，逐项审计过程见 `docs/MUSE_THIRD_PARTY_AUDIT.md`。
 
-**自建插件市场**：App 的插件市场默认地址是本仓库 `market/index-v4.json`（gcore jsDelivr 为主、testingcf / fastly / GitHub raw 为备；不再自动兜底回 Rhine 官方旧版市场，避免新装用户拿到旧插件）。`market/` 由 `scripts/build-muse-market.mjs` 生成：
+**自建插件市场**：App 的插件市场默认地址是本仓库 `market/index-v5.json`（gcore jsDelivr 为主、testingcf / fastly / GitHub raw 为备；不再自动兜底回 Rhine 官方旧版市场，避免新装用户拿到旧插件）。`market/` 由 `scripts/build-muse-market.mjs` 生成：
 
 - PRISM 官方插件：塞壬唱片（`msr` 1.0.1）
 - Rhine 插件市场（MIT）镜像：rymusic 0.5.4（逐个文件按 manifest sha256/size 校验；包内 LICENSE / THIRD-PARTY-NOTICES / sbom 原样保留）
-- PRISM 修复版（`market-overrides/`）：bilibili 1.9.3（2026 playurl 风控参数 / 412 回退旧端点 / Cookie 去重 / 新 CDN 放行并优先 bilivideo / 最新音乐）、kugou 2.1.2（多 CDN 主备 / 代理 token 2h·512 / 匿名 128 / 429 映射 / 无 dfid 不再硬 503）、bodian 0.1.9（VIP 无权限不再放大重试 / 429 / 文案）、msr 1.0.1（分页 / 缓存 / 元数据）、netease 2.1.10（QR 轮询修复 / 429·401 错误码 / >1000 首歌单补齐）、qq 2.1.1（停用 0.0.0.0:3200 监听 / 歌单元数据 / 域名对齐）。补丁全文与说明见 `market-overrides/README.md`、`docs/plugin-audit/`。
+- PRISM 修复版（`market-overrides/`）：bilibili 1.9.4（分 P 视频 P1..Pn 展开与按 P 播放；2026 playurl 风控参数 / 412 回退旧端点 / Cookie 去重 / 新 CDN 放行并优先 bilivideo / 最新音乐）、kugou 2.1.2（多 CDN 主备 / 代理 token 2h·512 / 匿名 128 / 429 映射 / 无 dfid 不再硬 503）、bodian 0.1.9（VIP 无权限不再放大重试 / 429 / 文案）、msr 1.0.1（分页 / 缓存 / 元数据）、netease 2.1.10（QR 轮询修复 / 429·401 错误码 / >1000 首歌单补齐）、qq 2.1.1（停用 0.0.0.0:3200 监听 / 歌单元数据 / 域名对齐）。补丁全文与说明见 `market-overrides/README.md`、`docs/plugin-audit/`。
 - 不随 APK 内置：上述 6 个插件都在市场里按需安装（`rymusic` 仅声明桌面平台，Android 市场自动隐藏）
 
 也可以在「插件管理 → 市场地址 → 点按修改」里改回 Rhine 官方市场地址。镜像插件版权归各作者所有，许可证见各插件包内 `LICENSE`。

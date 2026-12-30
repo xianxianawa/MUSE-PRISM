@@ -2,6 +2,18 @@
 
 本文件记录 PRISM（原 MUSE·PRISM）各版本的用户可见变化。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.2.1] - 2026-12-30
+
+### Fixed
+- **哔哩哔哩分 P 视频只能播第一 P（长视频/攻略视频播不完整）**：B 站插件 `playback` 固定取 `pages[0].cid`，收藏夹 / 我喜欢的音乐又把一个多 P 视频当成一首歌，所以永远只播 P1。现在 `bilibili 1.9.4` 在收藏夹与「我喜欢的音乐」里按收藏接口返回的 `page`（分 P 数，不额外请求）把一个视频展开为 `标题 · P1`、`标题 · P2`…（P1 沿用 `aid`，P2+ 用 `aid_p2`…，避免与 P1/其他视频冲突），播放时按所选 P 取对应 `pages[p-1].cid`；歌词字幕、收藏状态、红心喜欢、加入收藏夹 / 新建收藏夹都按原视频 aid 处理；收藏夹详情曲目数按展开后的实际曲目显示。上限 100 P。
+- **收藏夹「新建收藏夹」按钮被软键盘挡住**：改为自绘 `imePadding` 短弹窗（不再用居中固定位置的 BaDialog），键盘弹出时整张卡上移、按钮始终可见；键盘「完成」键也可直接提交。
+
+### Added
+- **市场 index-v5**：`market/index-v5.json` 中 bilibili 更新为 1.9.4（`bilibili-1.9.4.museplugin`，35,847 B，SHA-256 `35205d565df1c211b9ba23abce6d0090454857740710adfcd6813f1215fd458a`）；App 默认市场地址与镜像同步改为 index-v5（旧 index-v4 与 bilibili 1.9.3 包保留给旧客户端）。已装用户请到 ⚙ → 插件市场把 bilibili 更新到 1.9.4。
+
+### Changed
+- 版本号 `0.2.1` / `versionCode 6`；其余同 0.2.0（会话恢复、整张歌单播放列表、收藏夹收藏 / 新建、红心与平台喜欢双向同步、最近播放按模块过滤、歌词逐行扫光、App 内更新、PRISM 品牌与图标）。
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

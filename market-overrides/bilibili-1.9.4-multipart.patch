@@ -1,0 +1,204 @@
+--- bilibili-1.9.3/plugin.cjs
++++ bilibili-1.9.4/plugin.cjs
+@@ -19,6 +19,41 @@
+ const API = 'https://api.bilibili.com';
+ const PASSPORT = 'https://passport.bilibili.com';
+ const PAGE_SIZE = 20;
++/** 分 P 视频：P1 沿用 aid 作为 id，P2+ 用 "<aid>_p<N>"（不含冒号，宿主的 key.substringAfterLast(':') 仍能取到完整 id）。 */
++const PART_SEP = '_p';
++const MAX_PARTS = 100;
++function partBaseId(value) {
++    const raw = String(value ?? '').trim();
++    const m = /^(\d+)_p(\d+)$/.exec(raw);
++    return m ? m[1] : raw;
++}
++function partNumber(value) {
++    const raw = String(value ?? '').trim();
++    const m = /^(\d+)_p(\d+)$/.exec(raw);
++    return m ? Math.max(1, Number(m[2]) || 1) : 1;
++}
++function partVideoId(aid, page) {
++    return page > 1 ? `${aid}${PART_SEP}${page}` : String(aid);
++}
++/** 收藏夹 / 我喜欢的音乐：一个多 P 视频展开为 P1..Pn 多首曲目（不额外请求 view）。 */
++function expandPartTracks(track, partCount) {
++    if (!track) return [];
++    const count = Math.min(Math.max(1, Number(partCount) || 1), MAX_PARTS);
++    if (count <= 1) return [track];
++    const out = [];
++    for (let page = 1; page <= count; page += 1) {
++        const id = partVideoId(track.id, page);
++        out.push({
++            ...track,
++            id,
++            key: `${PROVIDER}:song:${id}`,
++            title: `${track.title} · P${page}`,
++            duration: page === 1 ? track.duration : 0,
++            extensions: { ...(track.extensions || {}), pages: count, part: page },
++        });
++    }
++    return out;
++}
+ 
+ const MIXIN_TABLE = [
+     46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42, 19, 29,
+@@ -726,7 +761,7 @@
+         }
+         if (fetched >= 20) continue;
+         try {
+-            tracks.push(trackFromView(await videoInfo(host, id)));
++            tracks.push(trackFromView(await videoInfo(host, partBaseId(id))));
+             fetched += 1;
+         } catch (error) {
+             failures.push(toProviderError(error));
+@@ -867,11 +902,13 @@
+         if (!info) info = data.info || null;
+         const medias = data.medias || [];
+         for (const media of medias) {
+-            const track = trackFromFav(media);
+-            if (track && !seen.has(track.id)) {
+-                seen.add(track.id);
+-                tracks.push(track);
+-                favTrackCache.set(track.id, { at: Date.now(), track });
++            const baseTrack = trackFromFav(media);
++            for (const track of expandPartTracks(baseTrack, media?.page)) {
++                if (!seen.has(track.id)) {
++                    seen.add(track.id);
++                    tracks.push(track);
++                    favTrackCache.set(track.id, { at: Date.now(), track });
++                }
+             }
+         }
+         hasMore = !!data.has_more && medias.length > 0;
+@@ -892,7 +929,7 @@
+     );
+     if (!entity) throw new BiliError('收藏夹信息无效', { code: 502, errorKey: 'bilibili.invalid-response' });
+     if (!entity.cover && tracks[0]?.cover) entity.cover = tracks[0].cover;
+-    entity.trackCount = Number(info?.media_count ?? tracks.length);
++    entity.trackCount = tracks.length;
+     return [entity, tracks, tracks.map((track) => track.id)];
+ }
+ 
+@@ -940,18 +977,19 @@
+     const mid = await currentMid(host);
+     if (!mid) return result;
+     for (const id of list.slice(0, 20)) {
+-        if (!/^\d+$/.test(id)) {
++        const baseId = partBaseId(id);
++        if (!/^\d+$/.test(baseId)) {
+             result[id] = 'unknown';
+             continue;
+         }
+-        const cacheKey = `${mid}:${id}`;
++        const cacheKey = `${mid}:${baseId}`;
+         const hit = likedStateCache.get(cacheKey);
+         if (hit && Date.now() - hit.at < 60 * 1000) {
+             result[id] = hit.state;
+             continue;
+         }
+         try {
+-            const folders = await favoriteFolders(host, mid, { rid: id });
++            const folders = await favoriteFolders(host, mid, { rid: baseId });
+             const state = folders.some((folder) => Number(folder?.fav_state) === 1)
+                 ? 'subscribed'
+                 : 'not-subscribed';
+@@ -987,7 +1025,7 @@
+     });
+     const data = json?.data || {};
+     const medias = Array.isArray(data.medias) ? data.medias : [];
+-    const items = medias.map(trackFromFav).filter(Boolean);
++    const items = medias.flatMap((media) => expandPartTracks(trackFromFav(media), media?.page));
+     const total = Number(data.info?.media_count ?? folder.media_count ?? 0);
+     return {
+         items,
+@@ -1241,7 +1279,7 @@
+         return favoriteDetail(host, ref);
+     }
+     if (kind === 'song') {
+-        const data = await videoInfo(host, ref.id || ref.mediaId);
++        const data = await videoInfo(host, partBaseId(ref.id || ref.mediaId));
+         return [trackFromView(data), [], []];
+     }
+     if (kind === 'artist') {
+@@ -1657,8 +1695,11 @@
+ }
+ 
+ async function playback(host, ref, qualityId) {
+-    const data = await videoInfo(host, ref?.id || ref?.mediaId || ref?.extensions?.bvid);
+-    const cid = data?.pages?.[0]?.cid;
++    const rawPartId = ref?.id || ref?.mediaId || ref?.extensions?.bvid;
++    const data = await videoInfo(host, partBaseId(rawPartId));
++    const pages = Array.isArray(data?.pages) ? data.pages : [];
++    const page = Math.min(partNumber(rawPartId), Math.max(1, pages.length));
++    const cid = pages[page - 1]?.cid || pages[0]?.cid;
+     if (!cid) throw new BiliError('该视频没有可用的播放分片', { code: 404, errorKey: 'bilibili.not-found' });
+     const requested = normalizeQuality(qualityId);
+     // 连续切换音质复用同一份播放信息，避免触发 B 站风控。
+@@ -1745,7 +1786,7 @@
+ /** 通过 MV 播放 B 站画面：返回静音视频流，音频仍由音乐播放器负责。 */
+ async function mv(host, track) {
+     const ref = track && typeof track === 'object' ? track : {};
+-    const target = String(ref.videoID || ref.id || ref.mediaId || '').trim();
++    const target = partBaseId(ref.videoID || ref.id || ref.mediaId || '');
+     if (!target) return null;
+     const data = await videoInfo(host, target);
+     const bvid = data?.bvid;
+@@ -1771,7 +1812,7 @@
+ /** 相关视频作为可切换版本；当前视频排第一并标记 associated，避免宿主自动切换。 */
+ async function mvVersions(host, track) {
+     const ref = track && typeof track === 'object' ? track : {};
+-    const target = String(ref.videoID || ref.id || ref.mediaId || '').trim();
++    const target = partBaseId(ref.videoID || ref.id || ref.mediaId || '');
+     if (!target) return { versions: [] };
+     const data = await videoInfo(host, target);
+     const bvid = String(data?.bvid || '');
+@@ -2173,8 +2214,9 @@
+         // Fall through.
+     }
+     let data = null;
+-    try {
+-        data = await videoInfo(host, ref?.id || ref?.mediaId);
++    const lyricRefId = ref?.id || ref?.mediaId;
++    try {
++        data = await videoInfo(host, partBaseId(lyricRefId));
+     } catch (error) {
+         // 视频已失效视为“没有歌词”；登录/风控/网络问题要让宿主显示原因并稍后重试。
+         if (shouldSurface(toProviderError(error))) throw toProviderError(error);
+@@ -2192,7 +2234,9 @@
+     }
+     // 歌词库没有时，再把视频的 CC/AI 字幕作为最后兜底。
+     try {
+-        const cid = data?.pages?.[0]?.cid;
++        const lyricPages = Array.isArray(data?.pages) ? data.pages : [];
++        const lyricPage = Math.min(partNumber(lyricRefId), Math.max(1, lyricPages.length));
++        const cid = lyricPages[lyricPage - 1]?.cid || lyricPages[0]?.cid;
+         if (!cid) return null;
+         const subtitles = await playerSubtitleEntries(host, data, cid);
+         const picked = pickSubtitle(subtitles);
+@@ -2257,7 +2301,7 @@
+ /** 歌曲百科：B 站视频简介与投稿信息，对应应用详情页的“歌曲百科”。 */
+ async function wiki(host, id) {
+     // 读取失败直接抛给宿主，由界面显示“百科暂不可读取：<原因>”。
+-    const data = await videoInfo(host, id);
++    const data = await videoInfo(host, partBaseId(id));
+     let tags = [];
+     try {
+         const json = await api(host, '/x/tag/archive/tags', { bvid: data.bvid }, { wbi: false });
+@@ -2358,7 +2402,7 @@
+ async function mutate(host, route, values) {
+     const value = values && typeof values === 'object' ? values : {};
+     if (route === '/like') {
+-        const id = String(value.id || '').trim();
++        const id = partBaseId(value.id || '').trim();
+         if (!/^\d+$/.test(id)) throw new BiliError('歌曲 ID 无效', { code: 400, errorKey: 'bilibili.invalid-request' });
+         const like = value.like !== false;
+         const mid = await currentMid(host);
+@@ -2378,7 +2422,7 @@
+     }
+     if (route === '/playlist/tracks') {
+         const pid = String(value.pid || '').trim();
+-        const trackId = String(value.tracks || '').trim();
++        const trackId = partBaseId(value.tracks || '').trim();
+         if (!/^\d+$/.test(pid) || !/^\d+$/.test(trackId)) {
+             throw new BiliError('收藏夹或歌曲 ID 无效', { code: 400, errorKey: 'bilibili.invalid-request' });
+         }

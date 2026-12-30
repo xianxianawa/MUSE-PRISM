@@ -122,7 +122,7 @@ App 默认插件市场（本仓库 `market/`）镜像了 [Rhine-Music-Database/R
 | `qq` | 2.1.1（PRISM 修复版） | Qoder local | MIT |
 | `kugou` | 2.1.2（PRISM 修复版） | Rhine Lab | MIT（含 KuGouMusicApi 声明，随包保留） |
 | `bodian` | 0.1.9（PRISM 修复版） | Rhine Lab | MIT |
-| `bilibili` | 1.9.3（PRISM 修复版） | Qoder local | MIT |
+| `bilibili` | 1.9.4（PRISM 修复版） | Qoder local | MIT |
 | `rymusic` | 0.5.4 | Rhine Lab | MIT |
 
 MIT 许可证全文：https://opensource.org/licenses/MIT
@@ -131,14 +131,14 @@ PRISM 修复版插件（独立 `.museplugin`，源码补丁与说明见 `market-
 
 | 包 | 大小 | SHA-256 |
 |---|---:|---|
-| `bilibili-1.9.3.museplugin` | 35,190 | `38267e45b0c5f78fbd560ada802080062a0c88dda72a6e894af92162a1fce7c0` |
+| `bilibili-1.9.4.museplugin` | 35,847 | `35205d565df1c211b9ba23abce6d0090454857740710adfcd6813f1215fd458a` |
 | `kugou-2.1.2.museplugin` | 317,015 | `1228ea1f5c22bc1fe86a7eb17c2a9aba2bc5e57aa9dcca72d751a0e5cd10998a` |
 | `bodian-0.1.9.museplugin` | 30,120 | `6990ea7df260d4ec61a414e04ad2d3fae9ff238ba23eb2f8086f5dbe9089cabe` |
 | `msr-1.0.1.museplugin` | 6,918 | `3be53059b4c40c1851b629cfdbc77992ce6a21010e43180ab34d339114042b70` |
 | `netease-2.1.10.museplugin` | 3,198,253 | `e7a9cedf0db2caded5f538e9ede3408e82f4aa4bfb524d93a5aac2eef63df277` |
 | `qq-2.1.1.museplugin` | 715,349 | `365faad8f2d095a7445e2d3a3e1757f91703a151e9ac5f03c5cc8b213687b881` |
 
-`bilibili 1.9.3` 基于上游 `bilibili 1.9.1`（MIT，版权归原作者），合并上游 PR #22（本地代理跟随 CDN 重定向），并补齐 2026 `playurl` 风控参数、412 回退旧接口、Cookie 去重、放行新 CDN 域名并优先使用备用地址、发现页「最新音乐」；`kugou 2.1.2` 修多 CDN 主备 / 代理 token / 限流映射；`bodian 0.1.9` 修 VIP 无权限重试放大；`msr 1.0.1` 同步源码分页/缓存；`netease 2.1.10` 修二维码轮询与 429/401 错误映射、超大歌单补齐；`qq 2.1.1` 停用内嵌 3200 监听并修歌单元数据。另 `rhine-compat` 补齐 `credentials.inject`/`responseSecrets` 映射与 `addToPlaylist`/`createPlaylist`/`likedState` 等适配（PRISM 自身代码，MIT）。
+`bilibili 1.9.4` 基于上游 `bilibili 1.9.1`（MIT，版权归原作者），合并上游 PR #22（本地代理跟随 CDN 重定向），并补齐 2026 `playurl` 风控参数、412 回退旧接口、Cookie 去重、放行新 CDN 域名并优先使用备用地址、发现页「最新音乐」，以及**分 P 视频**（收藏夹 / 我喜欢的音乐把多 P 视频展开为 P1..Pn 并按所选 P 的 cid 播放）；`kugou 2.1.2` 修多 CDN 主备 / 代理 token / 限流映射；`bodian 0.1.9` 修 VIP 无权限重试放大；`msr 1.0.1` 同步源码分页/缓存；`netease 2.1.10` 修二维码轮询与 429/401 错误映射、超大歌单补齐；`qq 2.1.1` 停用内嵌 3200 监听并修歌单元数据。另 `rhine-compat` 补齐 `credentials.inject`/`responseSecrets` 映射与 `addToPlaylist`/`createPlaylist`/`likedState` 等适配（PRISM 自身代码，MIT）。
 
 ---
 

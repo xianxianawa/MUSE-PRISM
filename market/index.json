@@ -95,7 +95,7 @@
             "id": "bilibili",
             "name": "哔哩哔哩音乐",
             "description": "B 站音乐 · 视频音轨 · 大会员无损（MUSE 修复版：风控参数 / 新 CDN / 412 回退 / 最新音乐）",
-            "version": "1.9.3",
+            "version": "1.9.4",
             "publisher": "Qoder local",
             "license": "MIT",
             "path": "plugins/bilibili",
@@ -104,9 +104,9 @@
             },
             "files": [],
             "package": {
-                "url": "packages/bilibili-1.9.3.museplugin",
-                "size": 35190,
-                "sha256": "38267e45b0c5f78fbd560ada802080062a0c88dda72a6e894af92162a1fce7c0"
+                "url": "packages/bilibili-1.9.4.museplugin",
+                "size": 35847,
+                "sha256": "35205d565df1c211b9ba23abce6d0090454857740710adfcd6813f1215fd458a"
             }
         },
         {
