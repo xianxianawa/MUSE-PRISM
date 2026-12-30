@@ -1,9 +1,9 @@
 # PRISM 插件修复版（market-overrides）
 
 此目录里的 `.museplugin` 会被 `scripts/build-muse-market.mjs` 优先打包进 `market/`（版本 ≥ 上游时覆盖上游包）。
-App 端默认市场读取 `market/index-v5.json`；**新装用户从市场装到的就是下面这些修复版**（安装时仍按 manifest 校验 sha256/size）。
+App 端默认市场读取 `market/index-v6.json`；**新装用户从市场装到的就是下面这些修复版**（安装时仍按 manifest 校验 sha256/size）。
 
-## 全部修复包（2026-12-30，v0.2.1 市场）
+## 全部修复包（2026-12-30，v0.2.3 市场）
 
 | 插件 | 基线 → MUSE 修复版 | 包大小 | 包 SHA-256 | 修复要点 |
 |---|---|---:|---|---|
@@ -28,11 +28,12 @@ App 端默认市场读取 `market/index-v5.json`；**新装用户从市场装到
 
 ## 构建 / 维护
 
-  - `scripts/build-muse-market.mjs` 会保留旧 `index-v2.json` / `index-v3.json` / `index-v4.json` 与旧包（旧客户端不 404），并产出 `index-v5.json`。
+  - `scripts/build-muse-market.mjs` 会保留旧 `index-v2.json` ~ `index-v5.json` 与旧包（旧客户端不 404），并产出 `index-v6.json`。
+  - 新包文件名带 8 位内容哈希（`<id>-<version>-<sha8>.museplugin`）：jsDelivr/gcore 曾长期缓存旧 `qq-2.1.1.museplugin`（715,307 B），而索引已指向新包（715,349 B）导致「安装包大小不符」；带哈希的新文件名是全新 URL，不会再命中旧缓存。旧索引 v4/v5 里的 QQ 包地址也已修补到哈希文件（旧客户端刷新市场后即可安装）。App 端下载包时会校验 size/sha256，不符则自动换下一个镜像重试。
 - **不再兜底回 Rhine 官方市场**：否则我们市场不可达时，新装用户会被回退到上游旧版（含 B 站 1.9.1 的 412/403 问题）；
   若所有 MUSE 镜像都不可达，App 会提示市场读取失败，可重试或在「市场地址」里手动改回 Rhine 官方市场。
 - 上游若发布更高版本，构建脚本会自动改用上游包；升级前请对照本目录与审计报告确认修复是否仍需要。
 - 每次市场变动：递增 `scripts/build-muse-market.mjs` 的 `INDEX_VERSION`，同步修改
   `core/plugin/src/main/kotlin/com/muse/core/plugin/PluginMarket.kt` 的 `DEFAULT_INDEX_URL` / `MIRROR_INDEX_URLS`，并保留旧索引。
-- 全新安装验证：卸载 App → 安装最新 Release → 首次只有本地音乐 → 市场安装所需插件（得到上表修复版）→ 播放/重装/更新不掉登录；
-  验证记录见 `docs/MUSE_RELEASE_AUDIT.md` §19。
+  - 全新安装验证：卸载 App → 安装最新 Release → 首次只有本地音乐 → 市场安装所需插件（得到上表修复版）→ 播放/重装/更新不掉登录；
+    验证记录见 `docs/MUSE_RELEASE_AUDIT.md` §19 / §20 / §22。

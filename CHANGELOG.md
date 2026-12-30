@@ -2,6 +2,18 @@
 
 本文件记录 PRISM（原 MUSE·PRISM）各版本的用户可见变化。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.2.3] - 2026-12-30
+
+### Fixed
+- **QQ 音乐（以及可能受影响的其它插件）从市场安装失败：安装包大小不符（期望 715349，实际 715307）**：gcore.jsdelivr.net 缓存了旧版 `qq-2.1.1.museplugin`（715,307 B，旧 sha），而索引已指向新包（715,349 B）；其它镜像与 GitHub raw 是新包。修复：
+  - 市场包文件名带 8 位内容哈希（`<id>-<version>-<sha8>.museplugin`），新索引 **index-v6** 引用全新 URL，CDN 旧缓存无法命中；旧无后缀包名保留给旧索引。
+  - 旧索引 `index-v4.json` / `index-v5.json` 的 QQ 包地址也改为哈希文件（旧版 App 刷新市场后即可安装）。
+  - App 下载包后校验大小 / SHA-256，不符时**自动换下一个镜像**（其余 jsDelivr 节点 / GitHub raw）重试；自定义市场地址时只按用户填的地址，不乱换源。
+
+### Changed
+- 版本号 `0.2.3` / `versionCode 8`；默认市场地址与镜像改为 `index-v6.json`。
+- 其余同 `0.2.2`（收藏弹层平台文案、波点/QQ 未登录提示、B 站分 P、App 内更新、会话恢复等）。
+
 ## [0.2.2] - 2026-12-30
 
 ### Fixed

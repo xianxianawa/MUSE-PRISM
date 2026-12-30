@@ -187,26 +187,44 @@ class PluginMarket @Inject constructor(
 
     companion object {
         /**
-         * 默认市场地址：MUSE 自建插件市场（本仓库 `market/index-v5.json`，版本化文件名用于避开 jsDelivr
+         * 默认市场地址：MUSE 自建插件市场（本仓库 `market/index-v6.json`，版本化文件名用于避开 jsDelivr
          * 对 @main 分支的旧缓存），走 gcore jsDelivr（国内通常可达、加载快）。
          * 内容：MUSE 官方插件 msr + Rhine 插件市场 MIT 插件的镜像（netease / qq / kugou / bodian / bilibili / rymusic），
          * 其中 bilibili / kugou / bodian / msr 是 MUSE 修复版（`market-overrides/`）。
          * 每个条目带 `package` 附件，整体下载 + sha256 校验；兼容性预筛读 `market/plugins/<id>/manifest.json`。
          */
-        const val DEFAULT_INDEX_URL = "https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v5.json"
+        const val DEFAULT_INDEX_URL = "https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v6.json"
         /**
          * 默认地址不可达时的候选：其余 jsDelivr 节点 → GitHub raw。
          * 不再兜底回 Rhine 官方市场：否则新装用户会在我们市场不可达时拿到上游旧版插件（含 B 站 1.9.1 的 412/403 问题）。
          * 自定义市场地址仍可手动填 Rhine 官方地址。
          */
         val MIRROR_INDEX_URLS = listOf(
-            "https://testingcf.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v5.json",
-            "https://fastly.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v5.json",
-            "https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index-v5.json",
+            "https://testingcf.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v6.json",
+            "https://fastly.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v6.json",
+            "https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index-v6.json",
         )
         private const val TIMEOUT_MS = 15_000
         /** 预取 manifest 的超时：失败只影响预筛结论（按钮照常可点，点下去仍走安装器的完整校验） */
         private const val COMPAT_TIMEOUT_MS = 8_000
+
+        /**
+         * 安装包附件（`packages/...`）的候选基址：默认市场下，先试当前生效的镜像，失败再换其余
+         * jsDelivr 节点 / GitHub raw——避免某个节点缓存了旧包字节（大小或 sha256 不符）导致整次安装失败。
+         * 用户自定义市场地址时只按用户填的基址下载，不擅自换源。
+         */
+        internal fun packageBaseCandidates(currentBase: URI, customMarket: Boolean): List<URI> {
+            if (customMarket) return listOf(currentBase)
+            val scheme = currentBase.scheme?.lowercase()
+            if (scheme != "http" && scheme != "https") return listOf(currentBase)
+            val currentDir = currentBase.toString().substringBeforeLast('/') + "/"
+            val bases = mutableListOf(URI.create(currentDir))
+            for (index in listOf(DEFAULT_INDEX_URL) + MIRROR_INDEX_URLS) {
+                val base = URI.create(index.substringBeforeLast('/') + "/")
+                if (bases.none { it.toString() == base.toString() }) bases += base
+            }
+            return bases
+        }
 
         /** 从 manifest 得出兼容性结论；[PluginPackageInstaller] 安装时仍会做同样的检查并拒绝 */
         fun compatOf(m: PluginManifest): MarketCompat {
@@ -257,18 +275,41 @@ class PluginMarket @Inject constructor(
     /** 有 `package` 附件：整体下载到缓存文件，校验 sha256 / size，再交给安装器 */
     private suspend fun installFromPackage(entry: MarketEntry, base: URI): PluginPackageInstaller.Installed {
         val pkg = entry.pkg!!
-        val url = base.resolve(pkg.url).toURL()
+        // 默认市场：某个镜像缓存旧包字节时自动换下一个镜像重试（大小 / sha256 校验失败都算）。
+        val urls = packageBaseCandidates(base)
+            .map { it.resolve(pkg.url).toURL() }
+            .distinctBy { it.toString() }
         val tmp = File.createTempFile("muse-plugin-", ".museplugin")
+        var lastError: Exception? = null
         try {
-            downloadToFile(url, tmp, entry.id, expectedSize = pkg.size)
-            if (pkg.sha256 != null && !pkg.sha256.equals(PluginPackageInstaller.sha256(tmp), ignoreCase = true)) {
-                throw MarketException("安装包校验失败（sha256 不匹配）")
+            for (url in urls) {
+                var downloaded = false
+                try {
+                    tmp.delete()
+                    downloadToFile(url, tmp, entry.id, expectedSize = pkg.size)
+                    if (pkg.sha256 != null && !pkg.sha256.equals(PluginPackageInstaller.sha256(tmp), ignoreCase = true)) {
+                        throw MarketException("安装包校验失败（sha256 不匹配）")
+                    }
+                    downloaded = true
+                    return installer.install(tmp.inputStream())
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    // 下载 / 校验失败：换下一个镜像；已通过校验但安装器拒绝时不再换源（字节已正确）
+                    if (downloaded) throw e
+                }
             }
-            return installer.install(tmp.inputStream())
+            val err = lastError
+            if (err is MarketException) throw err
+            throw MarketException(err?.message ?: "安装包下载失败", err)
         } finally {
             tmp.delete()
         }
     }
+
+    private fun packageBaseCandidates(currentBase: URI): List<URI> =
+        packageBaseCandidates(currentBase, _customIndexUrl.value != null)
 
     /** 没有 `package`：按 Rhine 旧约定逐个下载 manifest + files 拼成 ZIP */
     private suspend fun installFromFiles(entry: MarketEntry, base: URI): PluginPackageInstaller.Installed {

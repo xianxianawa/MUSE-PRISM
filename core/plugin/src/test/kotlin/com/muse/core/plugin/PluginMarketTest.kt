@@ -1,5 +1,6 @@
 package com.muse.core.plugin
 
+import java.net.URI
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -76,5 +77,35 @@ class PluginMarketTest {
         assertEquals(0.25f, MarketInstallProgress("x", downloaded = 50, total = 200).fraction!!, 0.0001f)
         assertNull(MarketInstallProgress("x", downloaded = 50, total = null).fraction)
         assertNull(MarketInstallProgress("x", downloaded = 50, total = 0).fraction)
+    }
+
+    @Test fun packageMirrors_defaultGcoreBase_triesCurrentThenOtherMirrors() {
+        val base = URI.create("https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v6.json")
+        val bases = PluginMarket.packageBaseCandidates(base, customMarket = false).map { it.toString() }
+        assertEquals(4, bases.size)
+        assertEquals("https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/", bases[0])
+        assertTrue(bases.contains("https://testingcf.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/"))
+        assertTrue(bases.contains("https://fastly.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/"))
+        assertTrue(bases.contains("https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/"))
+    }
+
+    @Test fun packageMirrors_currentRawBase_prioritizesRaw() {
+        val base = URI.create("https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index-v6.json")
+        val bases = PluginMarket.packageBaseCandidates(base, customMarket = false).map { it.toString() }
+        assertEquals(4, bases.size)
+        assertEquals("https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/", bases[0])
+        assertTrue(bases.contains("https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/"))
+    }
+
+    @Test fun packageMirrors_customMarket_neverFallsBackToDefaultMirrors() {
+        val base = URI.create("https://example.com/my-market/index.json")
+        val bases = PluginMarket.packageBaseCandidates(base, customMarket = true).map { it.toString() }
+        assertEquals(listOf("https://example.com/my-market/index.json"), bases)
+    }
+
+    @Test fun packageMirrors_fileScheme_keepsOnlyGivenBase() {
+        val base = URI.create("file:///tmp/market/index.json")
+        val bases = PluginMarket.packageBaseCandidates(base, customMarket = false).map { it.toString() }
+        assertEquals(listOf("file:///tmp/market/index.json"), bases)
     }
 }

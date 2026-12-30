@@ -2,8 +2,8 @@
 
 此目录由 `scripts/build-muse-market.mjs` 生成，App 默认市场指向本目录（jsDelivr 镜像为主、raw 为备）。
 
-- `index-v5.json`：App 当前默认读取的版本化索引（避开 jsDelivr @main 旧缓存）；`index.json` 保留为通用入口，旧 `index-v2.json` / `index-v3.json` / `index-v4.json` 与旧包保留给旧客户端
-- `packages/*.museplugin`：可直接安装的插件包（ZIP，含 manifest 与文件 sha256 清单）
+- `index-v6.json`：App 当前默认读取的版本化索引（避开 jsDelivr @main 旧缓存）；`index.json` 保留为通用入口，旧 `index-v2.json` ~ `index-v5.json` 与旧包保留给旧客户端
+- `packages/*.museplugin`：可直接安装的插件包（ZIP，含 manifest 与文件 sha256 清单）；新包文件名带 8 位内容哈希（`<id>-<version>-<sha8>.museplugin`），避免 CDN 对同名文件缓存旧字节导致 size/sha256 校验失败；旧无后缀包名保留给旧索引
 - `plugins/<id>/manifest.json`：兼容性预筛用
 
 来源：

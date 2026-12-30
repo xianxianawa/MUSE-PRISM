@@ -16,8 +16,8 @@
 //
 // 产物：
 //   market/index.json
-//   market/index-v3.json（App 当前默认读取的版本化索引；旧 index-v2.json 与旧包保留给旧客户端）
-//   market/packages/<id>-<version>.museplugin
+//   market/index-v6.json（App 当前默认读取的版本化索引；旧 index-v2..v5 与旧包保留给旧客户端）
+//   market/packages/<id>-<version>-<sha8>.museplugin（文件名带内容哈希，CDN 旧缓存不会命中新包）
 //   market/plugins/<id>/manifest.json   （市场兼容性预筛用）
 //
 // 用法：node scripts/build-muse-market.mjs [--rhine-base <url>] [--skip-rhine]
@@ -48,6 +48,12 @@ const RHINE_BASES = [
 ].filter(Boolean);
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
+/**
+ * 包文件名带内容哈希：jsDelivr 对同名文件（如 qq-2.1.1.museplugin）会长期缓存旧字节，
+ * 而索引已指向新 size/sha256 → 下载校验必失败（gcore 曾缓存 715307 B 旧包，新包 715349 B）。
+ * 文件名随内容变化后，每次修复都是全新 URL，CDN 无法再拿旧包糊弄新索引；旧文件名保留给旧索引。
+ */
+const pkgFileName = (id, version, buf) => `${id}-${version}-${sha256(buf).slice(0, 8)}.museplugin`;
 const verCmp = (a, b) => {
     const pa = String(a).split('-')[0].split('.').map((x) => parseInt(x, 10) || 0);
     const pb = String(b).split('-')[0].split('.').map((x) => parseInt(x, 10) || 0);
@@ -239,7 +245,7 @@ if (!skipRhine) {
                 total += buf.length;
             }
             const zipBuf = writeZip(files);
-            const outName = `${p.id}-${manifest.version || p.version}.museplugin`;
+            const outName = pkgFileName(p.id, manifest.version || p.version, zipBuf);
             writeFileSync(join(pkgDir, outName), zipBuf);
             mkdirSync(join(metaDir, p.id), { recursive: true });
             writeFileSync(join(metaDir, p.id, 'manifest.json'), manifestBuf);
@@ -279,7 +285,7 @@ if (existsSync(overrideDir)) {
                 console.log(`  [MUSE 修复] ${manifest.id} ${manifest.version} 低于 Rhine ${cur.version}，跳过`);
                 continue;
             }
-            const outName = `${manifest.id}-${manifest.version}.museplugin`;
+            const outName = pkgFileName(manifest.id, manifest.version, buf);
             writeFileSync(join(pkgDir, outName), buf);
             mkdirSync(join(metaDir, manifest.id), { recursive: true });
             writeFileSync(join(metaDir, manifest.id, 'manifest.json'), manifestBuf);
@@ -324,7 +330,7 @@ for (const [id, { ver, file }] of museLatest) {
         console.log(`  [MUSE]  ${id.padEnd(9)} ${pj.version || ver} 覆盖 Rhine ${existing.version}`);
     }
     const buf = readFileSync(join(srcDir, file));
-    const target = `packages/${file}`;
+    const target = `packages/${pkgFileName(id, pj.version || ver, buf)}`;
     copyFileSync(join(srcDir, file), join(outDir, target));
     // 兼容性预筛要读 market/plugins/<id>/manifest.json
     mkdirSync(join(metaDir, id), { recursive: true });
@@ -366,14 +372,14 @@ const indexText = JSON.stringify(index, null, 4) + '\n';
 writeFileSync(join(outDir, 'index.json'), indexText);
 // 版本化索引：jsDelivr 对 @main 分支有缓存（旧内容可能保留数小时），App 默认读这个带版本号的文件名；
 // 以后市场内容有变化时递增 INDEX_VERSION 并同步改 App 的 PluginMarket.DEFAULT_INDEX_URL。
-const INDEX_VERSION = 5;
+const INDEX_VERSION = 6;
 writeFileSync(join(outDir, `index-v${INDEX_VERSION}.json`), indexText);
 
 writeFileSync(join(outDir, 'README.md'),
     '# MUSE 自建插件市场\n\n' +
     '此目录由 `scripts/build-muse-market.mjs` 生成，App 默认市场指向本目录（jsDelivr 镜像为主、raw 为备）。\n\n' +
-      '- `index-v5.json`：App 当前默认读取的版本化索引（避开 jsDelivr @main 旧缓存）；`index.json` 保留为通用入口，旧 `index-v2.json` / `index-v3.json` / `index-v4.json` 与旧包保留给旧客户端\n' +
-    '- `packages/*.museplugin`：可直接安装的插件包（ZIP，含 manifest 与文件 sha256 清单）\n' +
+      '- `index-v6.json`：App 当前默认读取的版本化索引（避开 jsDelivr @main 旧缓存）；`index.json` 保留为通用入口，旧 `index-v2.json` ~ `index-v5.json` 与旧包保留给旧客户端\n' +
+    '- `packages/*.museplugin`：可直接安装的插件包（ZIP，含 manifest 与文件 sha256 清单）；新包文件名带 8 位内容哈希（`<id>-<version>-<sha8>.museplugin`），避免 CDN 对同名文件缓存旧字节导致 size/sha256 校验失败；旧无后缀包名保留给旧索引\n' +
     '- `plugins/<id>/manifest.json`：兼容性预筛用\n\n' +
     '来源：\n' +
     '- MUSE 官方插件：`plugins/msr`（塞壬唱片）——我们自己加的，其余不再上架（旧 MUSE netease / kugou / qqmusic 均被 Rhine 较新版本替代）\n' +

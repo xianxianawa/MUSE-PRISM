@@ -50,7 +50,7 @@
             },
             "files": [],
             "package": {
-                "url": "packages/qq-2.1.1.museplugin",
+                "url": "packages/qq-2.1.1-365faad8.museplugin",
                 "size": 715349,
                 "sha256": "365faad8f2d095a7445e2d3a3e1757f91703a151e9ac5f03c5cc8b213687b881"
             }
