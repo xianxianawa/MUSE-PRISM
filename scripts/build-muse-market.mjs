@@ -10,10 +10,13 @@
 //      的 sha256/size 逐个校验后重新打包成 .museplugin，镜像进自己的市场。
 //   同一 id 取版本更高的一方（Rhine 的 netease 2.1.9 / kugou 2.1.1 覆盖 MUSE 的 2.0.0 / 1.1.1；
 //   MUSE 独有只保留塞壬唱片 msr。QQ 音乐统一用 Rhine 的 qq 2.1.0，MUSE 旧版 qqmusic 不再上架/内置）。
+//   3. MUSE 本地覆写包（market-overrides/*.museplugin）：对上游插件的本地修复版（如 bilibili 1.9.2：
+//      补 2026 风控参数、412 回退旧接口、Cookie 去重、放行 PCDN 域名），版本高于等于上游时覆盖之。
 //   注：插件不随 APK 自动安装——App 默认只有本地音乐，所有在线音源都由用户在本市场按需安装。
 //
 // 产物：
 //   market/index.json
+//   market/index-v3.json（App 当前默认读取的版本化索引；旧 index-v2.json 与旧包保留给旧客户端）
 //   market/packages/<id>-<version>.museplugin
 //   market/plugins/<id>/manifest.json   （市场兼容性预筛用）
 //
@@ -177,9 +180,9 @@ function readZipEntry(buf, entryName) {
     throw new Error('ZIP 中找不到 ' + entryName);
 }
 // =====================================================================
-// 1. 清理输出目录
+// 1. 准备输出目录（保留旧版本索引与旧插件包，避免已安装的旧版 App 市场 404）
 // =====================================================================
-if (existsSync(outDir)) rmSync(outDir, { recursive: true });
+if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
 mkdirSync(pkgDir, { recursive: true });
 mkdirSync(metaDir, { recursive: true });
 
@@ -262,6 +265,47 @@ if (!skipRhine) {
 }
 
 // =====================================================================
+// 3b. MUSE 本地覆写包（上游插件修复版），版本 >= 上游时覆盖
+// =====================================================================
+const overrideDir = join(root, 'market-overrides');
+if (existsSync(overrideDir)) {
+    for (const f of readdirSync(overrideDir).filter((x) => x.endsWith('.museplugin')).sort()) {
+        try {
+            const buf = readFileSync(join(overrideDir, f));
+            const manifestBuf = readZipEntry(buf, 'manifest.json');
+            const manifest = JSON.parse(manifestBuf.toString('utf8'));
+            const cur = rhineEntries.get(manifest.id);
+            if (cur && verCmp(cur.version, manifest.version) > 0) {
+                console.log(`  [MUSE 修复] ${manifest.id} ${manifest.version} 低于 Rhine ${cur.version}，跳过`);
+                continue;
+            }
+            const outName = `${manifest.id}-${manifest.version}.museplugin`;
+            writeFileSync(join(pkgDir, outName), buf);
+            mkdirSync(join(metaDir, manifest.id), { recursive: true });
+            writeFileSync(join(metaDir, manifest.id, 'manifest.json'), manifestBuf);
+            const display = manifest.display || {};
+            rhineEntries.set(manifest.id, {
+                id: manifest.id,
+                name: display.name || manifest.id,
+                description: display.detail || '',
+                version: manifest.version,
+                publisher: manifest.publisher || null,
+                license: manifest.license || cur?.license || 'MIT',
+                path: `plugins/${manifest.id}`,
+                entry: { file: manifest.entry?.file || 'plugin.cjs' },
+                files: [],
+                package: { url: `packages/${outName}`, size: buf.length, sha256: sha256(buf) },
+                _source: 'muse-fork',
+            });
+            console.log(`  [MUSE 修复] ${manifest.id.padEnd(9)} ${String(manifest.version).padEnd(7)} ${(buf.length / 1024).toFixed(1).padStart(8)} KB  ${f}`);
+        } catch (e) {
+            console.error(`  [MUSE 修复] ${f} 失败：${e.message}`);
+            process.exitCode = 1;
+        }
+    }
+}
+
+// =====================================================================
 // 4. 合并：同 id 取版本更高者；MUSE 与 Rhine 同名插件加区分后缀
 // =====================================================================
 const merged = new Map();
@@ -322,20 +366,23 @@ const indexText = JSON.stringify(index, null, 4) + '\n';
 writeFileSync(join(outDir, 'index.json'), indexText);
 // 版本化索引：jsDelivr 对 @main 分支有缓存（旧内容可能保留数小时），App 默认读这个带版本号的文件名；
 // 以后市场内容有变化时递增 INDEX_VERSION 并同步改 App 的 PluginMarket.DEFAULT_INDEX_URL。
-const INDEX_VERSION = 2;
+const INDEX_VERSION = 3;
 writeFileSync(join(outDir, `index-v${INDEX_VERSION}.json`), indexText);
 
 writeFileSync(join(outDir, 'README.md'),
     '# MUSE 自建插件市场\n\n' +
     '此目录由 `scripts/build-muse-market.mjs` 生成，App 默认市场指向本目录（jsDelivr 镜像为主、raw 为备）。\n\n' +
-    '- `index-v2.json`：App 当前默认读取的版本化索引（避开 jsDelivr @main 旧缓存）；`index.json` 保留为通用入口\n' +
+    '- `index-v3.json`：App 当前默认读取的版本化索引（避开 jsDelivr @main 旧缓存）；`index.json` 保留为通用入口，旧 `index-v2.json` 与旧包保留给旧客户端\n' +
     '- `packages/*.museplugin`：可直接安装的插件包（ZIP，含 manifest 与文件 sha256 清单）\n' +
     '- `plugins/<id>/manifest.json`：兼容性预筛用\n\n' +
     '来源：\n' +
     '- MUSE 官方插件：`plugins/msr`（塞壬唱片）——我们自己加的，其余不再上架（旧 MUSE netease / kugou / qqmusic 均被 Rhine 较新版本替代）\n' +
     '- Rhine 插件市场（[Rhine-Music-Database/Rhine-Plugin-Market](https://github.com/Rhine-Music-Database/Rhine-Plugin-Market)，MIT）：\n' +
-    '  netease 2.1.9 / qq 2.1.0 / kugou 2.1.1 / bodian 0.1.8 / bilibili 1.9.1 / rymusic 0.5.4\n' +
-    '  逐个文件按 manifest 的 sha256/size 校验后原样重新打包；包内 LICENSE / THIRD-PARTY-NOTICES / sbom 等声明文件保留。\n\n' +
+    '  netease 2.1.9 / qq 2.1.0 / kugou 2.1.1 / bodian 0.1.8 / rymusic 0.5.4\n' +
+    '  逐个文件按 manifest 的 sha256/size 校验后原样重新打包；包内 LICENSE / THIRD-PARTY-NOTICES / sbom 等声明文件保留。\n' +
+    '- MUSE 修复版（`market-overrides/`）：**bilibili 1.9.2**（基于上游 1.9.1 + PR #22 重定向修复，由 MUSE 打补丁：\n' +
+    '  补 2026 风控参数 `dm_img_*` / `avid` / `web_location`、412 时回退旧 playurl、Cookie 去重、放行 `*.mountaintoys.cn`\n' +
+    '  等新 CDN 并优先使用 `bilivideo` 备用地址）；LICENSE 仍为 MIT，补丁与说明见 `market-overrides/README.md`。\n\n' +
     '插件不随 APK 内置：App 默认只有本地音乐，在线音源由用户在本市场按需安装（Android 可见 6 个，rymusic 仅桌面平台自动隐藏）。\n\n' +
     '重新生成：\n\n```bash\nnode scripts/build-muse-market.mjs\n# 国内网络：NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7890 node scripts/build-muse-market.mjs\n```\n');
 

@@ -12,6 +12,7 @@ import com.muse.core.player.PlayerController
 import com.muse.core.player.QueueManager
 import com.muse.core.provider.ProviderRegistry
 import com.muse.android.prefs.SettingsRepository
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +63,12 @@ class OnlinePlaybackController @Inject constructor(
 
     private val resolveSemaphore = Semaphore(permits = 3)
 
+    /**
+     * 播放代次：每次新的点歌 / 停止 / 切平台都会递增。懒解析队列的后台协程在每次补队列前检查代次，
+     * 发现已被新操作取代就立即退出，避免旧任务往新队列里塞歌。
+     */
+    private val playGeneration = AtomicLong(0)
+
     fun clearError() = _state.update { it.copy(error = null) }
     fun clearNotice() = _state.update { it.copy(notice = null) }
 
@@ -80,7 +88,8 @@ class OnlinePlaybackController @Inject constructor(
             e is ProviderError.Upstream && e.code == 404 ->
                 "${prefix}${detail}。可能是平台限制（需登录 / 会员 / 地区），可登录后重试或换一首"
             e is ProviderError.Unsupported -> "${prefix}${detail}。该平台不提供此内容的播放"
-            e is ProviderError.RateLimited -> "${prefix}${detail}，请稍后再试"
+            e is ProviderError.RateLimited ->
+                "${prefix}音源请求过于频繁（触发风控限流），请等待约 2 分钟后再试，期间不要连续切歌"
             else -> "${prefix}${detail}"
         }
     }
@@ -111,6 +120,11 @@ class OnlinePlaybackController @Inject constructor(
     /** 播放单曲（替换队列） */
     fun play(song: Song) = playAll(listOf(song), startIndex = 0, resolvingKey = song.ref.key)
 
+    /** 切平台 / 停止队列时调用：取消还在后台逐首补队列的任务（不再继续发出解析请求） */
+    fun cancelPending() {
+        playGeneration.incrementAndGet()
+    }
+
     /**
      * 播放一组在线歌曲（专辑曲目 / 歌单曲目 / 搜索结果单曲），替换队列并从 [startIndex] 开始。
      * 全部解析完才 playQueue：任何一首解析失败则整体失败并提示（不留下半截队列）。
@@ -118,12 +132,14 @@ class OnlinePlaybackController @Inject constructor(
     fun playAll(songs: List<Song>, startIndex: Int, resolvingKey: String? = null) {
         if (songs.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
+        val generation = playGeneration.incrementAndGet()
         _state.value = OnlinePlaybackState(resolving = resolvingKey ?: songs[safeIndex].ref.key)
         scope.launch {
             try {
                 val items: List<MediaItem> = coroutineScope {
                     songs.map { song -> async { resolveItem(song) } }.awaitAll()
                 }
+                if (playGeneration.get() != generation) return@launch
                 playerController.playQueue(items, startIndex = safeIndex)
                 _state.value = OnlinePlaybackState(
                     notice = if (items[safeIndex].mediaMetadata.extras?.getBoolean(EXTRA_ALTERNATIVE_SOURCE) == true) {
@@ -131,11 +147,121 @@ class OnlinePlaybackController @Inject constructor(
                     } else null,
                 )
             } catch (e: ProviderError) {
+                if (playGeneration.get() != generation) return@launch
                 _state.value = OnlinePlaybackState(error = describeProviderError(e, if (songs.size == 1) songs[0].title else null))
             } catch (e: Exception) {
+                if (playGeneration.get() != generation) return@launch
                 _state.value = OnlinePlaybackState(error = describeProviderError(e, if (songs.size == 1) songs[0].title else null))
             }
         }
+    }
+
+    /**
+     * 懒解析队列（收藏夹 / 专辑 / 歌单 / 喜欢的音乐）：
+     * 先只解析用户点的那一首，起播后后台逐首解析其余曲目并补进队列。
+     *
+     * 旧实现点一首歌会并发解析整张已加载列表（收藏夹 50 首 ≈ 100 个请求；B 站点一首歌要 view + playurl），
+     * 加上打开收藏夹的列表翻页、启动时恢复队列的全量解析，很容易在几秒内发出上百个请求而触发 B 站 412 风控。
+     * 现在：点歌只需 1~2 个请求即可出声；后续曲目串行补队列（每首解析完才发下一首），
+     * 顺序上先补点的那首之后的、再补之前的（插到队首，保持原列表顺序）。
+     * 单曲解析失败只跳过并提示；遇到限流只退避重试一次，仍失败就停止补队列（当前播放不受影响）。
+     */
+    fun playProgressive(songs: List<Song>, startIndex: Int, resolvingKey: String? = null) {
+        if (songs.isEmpty()) return
+        val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
+        val generation = playGeneration.incrementAndGet()
+        _state.value = OnlinePlaybackState(resolving = resolvingKey ?: songs[safeIndex].ref.key)
+        scope.launch {
+            val skipped = mutableListOf<Pair<Song, Throwable>>()
+            // 1) 先解析用户点的那一首；失败就直接报错，不静默跳歌
+            val firstSong = songs[safeIndex]
+            val firstItem: MediaItem = try {
+                resolveItem(firstSong)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (playGeneration.get() == generation) {
+                    _state.value = OnlinePlaybackState(error = describeProviderError(e, firstSong.title))
+                }
+                return@launch
+            }
+            if (playGeneration.get() != generation) return@launch
+            playerController.playQueue(listOf(firstItem), startIndex = 0)
+            _state.value = OnlinePlaybackState(
+                notice = if (firstItem.mediaMetadata.extras?.getBoolean(EXTRA_ALTERNATIVE_SOURCE) == true) {
+                    "正在使用替代音源播放"
+                } else null,
+            )
+
+            // 2) 后台补队列：之后的曲目按原顺序 append；之前的曲目倒序 prepend（插到队首，最终顺序与原列表一致）
+            for (index in (safeIndex + 1) until songs.size) {
+                when (val r = appendOne(songs[index], generation, prepend = false)) {
+                    is AppendResult.Appended -> Unit
+                    is AppendResult.Skipped -> skipped += songs[index] to r.error
+                    is AppendResult.Stopped -> {
+                        if (playGeneration.get() == generation) _state.update { it.copy(notice = appendStoppedNotice(r.error)) }
+                        return@launch
+                    }
+                    AppendResult.Cancelled -> return@launch
+                }
+            }
+            for (index in (safeIndex - 1) downTo 0) {
+                when (val r = appendOne(songs[index], generation, prepend = true)) {
+                    is AppendResult.Appended -> Unit
+                    is AppendResult.Skipped -> skipped += songs[index] to r.error
+                    is AppendResult.Stopped -> {
+                        if (playGeneration.get() == generation) _state.update { it.copy(notice = appendStoppedNotice(r.error)) }
+                        return@launch
+                    }
+                    AppendResult.Cancelled -> return@launch
+                }
+            }
+            if (skipped.isNotEmpty() && playGeneration.get() == generation) {
+                _state.update { it.copy(notice = skippedNotice(skipped)) }
+            }
+        }
+    }
+
+    private sealed interface AppendResult {
+        data object Appended : AppendResult
+        data class Skipped(val error: Throwable) : AppendResult
+        data class Stopped(val error: Throwable) : AppendResult
+        data object Cancelled : AppendResult
+    }
+
+    /** 解析一首歌并补进当前队列；限流时只受控重试一次 */
+    private suspend fun appendOne(song: Song, generation: Long, prepend: Boolean): AppendResult {
+        var rateLimitRetried = false
+        while (true) {
+            if (playGeneration.get() != generation) return AppendResult.Cancelled
+            try {
+                val item = resolveItem(song)
+                if (playGeneration.get() != generation) return AppendResult.Cancelled
+                if (prepend) playerController.prependToQueue(item) else playerController.appendToQueue(item)
+                return AppendResult.Appended
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                when (e) {
+                    is ProviderError.RateLimited -> {
+                        if (!rateLimitRetried) {
+                            rateLimitRetried = true
+                            delay(RATE_LIMIT_BACKOFF_MS)
+                            continue
+                        }
+                        return AppendResult.Stopped(e)
+                    }
+                    is ProviderError.AuthExpired -> return AppendResult.Stopped(e)
+                    else -> return AppendResult.Skipped(e)
+                }
+            }
+        }
+    }
+
+    private fun appendStoppedNotice(error: Throwable): String = when (error) {
+        is ProviderError.RateLimited -> "后续曲目暂未加入队列：音源限流，请稍后再试（当前播放不受影响）"
+        is ProviderError.AuthExpired -> "后续曲目暂未加入队列：${error.message}，请到「音乐来源」重新登录"
+        else -> "后续曲目暂未加入队列：${error.message ?: "解析失败"}"
     }
 
     /**
@@ -146,6 +272,7 @@ class OnlinePlaybackController @Inject constructor(
     fun playAllSkippingUnavailable(songs: List<Song>, startIndex: Int) {
         if (songs.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
+        val generation = playGeneration.incrementAndGet()
         _state.value = OnlinePlaybackState(resolving = songs[safeIndex].ref.key)
         scope.launch {
             val resolved = mutableListOf<Pair<Int, MediaItem>>()
@@ -162,6 +289,7 @@ class OnlinePlaybackController @Inject constructor(
             }
             // 用户点的那首播不了（VIP / 会员 / 无音源）：明确提示，不静默跳到下一首
             val clickedFailure = skippedSongs.firstOrNull { it.first.ref.key == songs[safeIndex].ref.key }
+            if (playGeneration.get() != generation) return@launch
             if (clickedFailure != null) {
                 _state.value = OnlinePlaybackState(
                     error = describeProviderError(clickedFailure.second, clickedFailure.first.title),
@@ -233,6 +361,8 @@ class OnlinePlaybackController @Inject constructor(
 
     private companion object {
         const val RESOLVE_TIMEOUT_MS = 15_000L
+        /** 后台补队列遇到限流时的单次退避（只重试一次，避免加重风控） */
+        const val RATE_LIMIT_BACKOFF_MS = 3_000L
         /** 会员 / 付费限制常见关键词（插件原始错误文案） */
         val MEMBERSHIP_KEYWORDS = listOf(
             "vip", "svip", "会员", "付费", "购买", "数字专辑", "试听", "仅限",

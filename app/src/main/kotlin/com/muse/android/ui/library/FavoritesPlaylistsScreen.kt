@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,7 +54,6 @@ fun FavoritesPlaylistsScreen(
     currentKey: String?,
     isPlaying: Boolean,
     onBack: () -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenDiscover: (() -> Unit)? = null,
     onPlayFavorite: (List<FavoriteSong>, Int) -> Unit,
 ) {
@@ -97,11 +95,12 @@ fun FavoritesPlaylistsScreen(
                         color = BaColors.Muted,
                         modifier = Modifier.padding(top = 6.dp),
                     )
-                    Row(
-                        modifier = Modifier.padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(MuseSpacing.sm),
-                    ) {
-                        if (onOpenDiscover != null) {
+                    // 切换平台入口只在 ⚙「音乐来源」里；「我的歌单」不再放切换音源按钮。
+                    if (onOpenDiscover != null) {
+                        Row(
+                            modifier = Modifier.padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(MuseSpacing.sm),
+                        ) {
                             BaButton(
                                 text = "去发现页听歌",
                                 onClick = onOpenDiscover,
@@ -109,13 +108,6 @@ fun FavoritesPlaylistsScreen(
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             )
                         }
-                        BaButton(
-                            text = "切换平台",
-                            onClick = onOpenSettings,
-                            style = BaButtonStyle.Secondary,
-                            icon = Icons.Rounded.Tune,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        )
                     }
                 }
             }

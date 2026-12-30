@@ -2,15 +2,15 @@
     "schemaVersion": 2,
     "apiVersion": "2.0",
     "id": "bilibili",
-    "version": "1.9.1",
+    "version": "1.9.2",
     "kind": "third-party",
     "publisher": "Qoder local",
     "requiresHost": ">=2.0 <3.0",
     "requiresClient": ">=1.4.0",
     "entry": {
         "file": "plugin.cjs",
-        "sha256": "24d6334ff809383d197abee12b46bb4c09006c7386353c9c0d5bd2ac90a1c4aa",
-        "size": 105247
+        "sha256": "0758986186824b7b10f50a78b39f429de2c061b22cd75e9d940d14d440590471",
+        "size": 111832
     },
     "runtime": {
         "hosting": [
@@ -100,7 +100,7 @@
     "display": {
         "name": "哔哩哔哩音乐",
         "label": "BILIBILI",
-        "detail": "B 站音乐 · 视频音轨 · 大会员无损",
+        "detail": "B 站音乐 · 视频音轨 · 大会员无损（MUSE 修复版：风控参数 / 新 CDN / 412 回退）",
         "sessionLabel": "BILIBILI SESSION",
         "archiveIdPrefix": "BILI AV / ",
         "order": 6
@@ -314,7 +314,7 @@
     },
     "cache": {
         "namespace": "bilibili",
-        "version": "1.9.1-1",
+        "version": "1.9.2-muse-2",
         "ttlByOperation": {
             "search": 300,
             "songs": 86400,

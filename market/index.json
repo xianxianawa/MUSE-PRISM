@@ -94,9 +94,9 @@
         {
             "id": "bilibili",
             "name": "哔哩哔哩音乐",
-            "description": "B 站音乐 · 会员无损 · 收藏与歌单编辑 · MV · 自选 UP 主",
-            "version": "1.9.1",
-            "publisher": "kaichengyuan24-bit",
+            "description": "B 站音乐 · 视频音轨 · 大会员无损（MUSE 修复版：风控参数 / 新 CDN / 412 回退）",
+            "version": "1.9.2",
+            "publisher": "Qoder local",
             "license": "MIT",
             "path": "plugins/bilibili",
             "entry": {
@@ -104,9 +104,9 @@
             },
             "files": [],
             "package": {
-                "url": "packages/bilibili-1.9.1.museplugin",
-                "size": 32994,
-                "sha256": "eecc821defb98a18c6362e42b1bf0b93ead4618e10dc2e6442eb4e3fadbdb0c6"
+                "url": "packages/bilibili-1.9.2.museplugin",
+                "size": 34933,
+                "sha256": "f701eb7080ce9ccf056fcb4e09bfdb433f5bfdfc9fd02e965769629fa4d209cb"
             }
         },
         {

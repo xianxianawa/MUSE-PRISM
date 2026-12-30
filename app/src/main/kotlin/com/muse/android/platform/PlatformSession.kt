@@ -1,6 +1,7 @@
 package com.muse.android.platform
 
 import com.muse.android.prefs.SettingsRepository
+import com.muse.android.playback.OnlinePlaybackController
 import com.muse.core.model.EntityKind
 import com.muse.core.model.EntityRef
 import com.muse.core.model.NamedId
@@ -80,6 +81,7 @@ class PlatformSession @Inject constructor(
     private val pluginRegistry: com.muse.core.plugin.PluginRegistry,
     private val playerController: PlayerController,
     private val settings: SettingsRepository,
+    private val onlinePlayback: OnlinePlaybackController,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val switchMutex = Mutex()
@@ -201,6 +203,8 @@ class PlatformSession @Inject constructor(
 
         // 1. 先停播放、清队列（Rhine: player.stop()）
         playerController.stopAndClearQueue()
+        // 取消还在后台逐首补队列的懒解析任务，避免往清空后的队列里塞旧平台的歌
+        onlinePlayback.cancelPending()
         // 2. 隔离旧请求
         _generation.update { it + 1 }
         // 3. 切换 + 持久化

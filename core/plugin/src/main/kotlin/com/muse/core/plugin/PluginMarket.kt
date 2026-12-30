@@ -187,18 +187,18 @@ class PluginMarket @Inject constructor(
 
     companion object {
         /**
-         * 默认市场地址：MUSE 自建插件市场（本仓库 `market/index-v2.json`，版本化文件名用于避开 jsDelivr
+         * 默认市场地址：MUSE 自建插件市场（本仓库 `market/index-v3.json`，版本化文件名用于避开 jsDelivr
          * 对 @main 分支的旧缓存），走 gcore jsDelivr（国内通常可达、加载快）。
          * 内容：MUSE 官方插件（塞壬唱片 msr / QQ 音乐 qqmusic；netease、kugou 同 id 由 Rhine 更高版本覆盖）
          * + Rhine 插件市场 MIT 插件的镜像（netease / qq / kugou / bodian / bilibili / rymusic）。
          * 每个条目带 `package` 附件，整体下载 + sha256 校验；兼容性预筛读 `market/plugins/<id>/manifest.json`。
          */
-        const val DEFAULT_INDEX_URL = "https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v2.json"
+        const val DEFAULT_INDEX_URL = "https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v3.json"
         /** 默认地址不可达时的候选：其余 jsDelivr 节点 → GitHub raw → 最后兜底回 Rhine 官方市场 */
         val MIRROR_INDEX_URLS = listOf(
-            "https://testingcf.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v2.json",
-            "https://fastly.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v2.json",
-            "https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index-v2.json",
+            "https://testingcf.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v3.json",
+            "https://fastly.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v3.json",
+            "https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index-v3.json",
             "https://gcore.jsdelivr.net/gh/Rhine-Music-Database/Rhine-Plugin-Market@main/index.json",
         )
         private const val TIMEOUT_MS = 15_000

@@ -216,6 +216,9 @@ function createRhineApi(factory, opts) {
             }
             if (!name) continue;
             const stored = stringifyCredValue(value);
+            // 不把本地已有凭据覆盖成空串：服务端 Set-Cookie 可能以空值 / Max-Age=0 删除 Cookie，
+            // 风控 412 等异常响应也可能带这种清理头；登录态只应由用户显式退出登录来清除。
+            if (stored === '') continue;
             ctx.setCredential(name, stored);
             changed = true;
         }

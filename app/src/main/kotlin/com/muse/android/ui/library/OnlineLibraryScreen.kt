@@ -90,13 +90,11 @@ private val CARD_WIDTH = 140.dp
  * 未登录给登录引导卡（去登录 → [onLogin]）；不支持 / 加载 / 错误状态保留并 BA 化。
  * 背景由根容器 `MuseApp` 统一绘制，本页不铺底色。
  *
- * @param onOpenSettings 平台不支持曲库时的「去我的切换平台」入口（切换入口只在设置里）
  * @param onLogin 未登录时「去登录」
  * @param onOpenCollection 点歌单卡 → 合集详情（M9.3）
  */
 @Composable
 fun OnlineLibraryScreen(
-    onOpenSettings: () -> Unit,
     onLogin: () -> Unit,
     onOpenCollection: (ref: EntityRef, title: String, subtitle: String?) -> Unit,
     viewModel: OnlineLibraryViewModel = hiltViewModel(),
@@ -181,16 +179,8 @@ fun OnlineLibraryScreen(
                         ) {
                             BaEmptyState(
                                 title = "${ui.platformName ?: "该平台"} 暂不支持我的歌单",
-                                message = "当前音源没有提供「我的歌单 / 喜欢的音乐」能力，可到「音乐来源」切换平台。",
+                                message = "当前音源没有提供「我的歌单 / 喜欢的音乐」能力。",
                                 icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                                action = {
-                                    BaButton(
-                                        text = "去音乐来源切换",
-                                        onClick = onOpenSettings,
-                                        style = BaButtonStyle.Primary,
-                                        icon = Icons.Rounded.Tune,
-                                    )
-                                },
                                 modifier = Modifier.padding(horizontal = MuseSpacing.sm),
                             )
                         }
@@ -301,8 +291,8 @@ fun OnlineLibraryScreen(
                                 loading = ui.loading,
                                 onPlay = viewModel::playLiked,
                                 onPlaySong = { song, index ->
-                                    // 点预览里的某一首：以预览列表为队列（VIP 曲跳过，见 playAllSkippingUnavailable）
-                                    playback.playAllSkippingUnavailable(ui.likedPreview, startIndex = index)
+                                    // 点预览里的某一首：先只解析点的那首，其余由后台逐首补队列（VIP / 无效曲自动跳过）
+                                    playback.playProgressive(ui.likedPreview, startIndex = index)
                                 },
                             )
                         }

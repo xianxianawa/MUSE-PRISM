@@ -16,6 +16,7 @@ import com.muse.core.plugin.MarketInstallState
 import com.muse.core.plugin.PluginMarket
 import com.muse.core.plugin.PluginPackageInstaller
 import com.muse.core.plugin.PluginRegistry
+import com.muse.core.provider.CredentialStore
 import com.muse.core.provider.ProviderRegistry
 import com.muse.core.provider.ProviderState
 import com.muse.android.prefs.SettingsRepository
@@ -44,6 +45,7 @@ class PluginViewModel @Inject constructor(
     private val runtime: NodeRuntime,
     private val settings: SettingsRepository,
     private val audit: ProviderAudit,
+    private val credentialStore: CredentialStore,
 ) : ViewModel() {
 
     val plugins: StateFlow<List<InstalledPlugin>> = pluginRegistry.plugins
@@ -269,6 +271,8 @@ class PluginViewModel @Inject constructor(
         viewModelScope.launch {
             pluginRegistry.uninstall(id)
             providerRegistry.unregister(id)
+            // 只有用户显式卸载才清凭据；禁用 / 重装 / 升级都必须保留登录（unregister 不再 logout）。
+            credentialStore.clearProvider(id)
             _message.value = PluginUiMessage("已卸载 $id")
         }
     }

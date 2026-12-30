@@ -24,12 +24,18 @@ class ProviderRegistryTest {
     )
 
     /** 正常 Provider：延迟 50ms 返回 N 首歌 */
-    private inner class GoodProvider(override val id: String, private val count: Int) : MusicProvider {
+    private open inner class GoodProvider(override val id: String, private val count: Int) : MusicProvider {
         override val descriptor = ProviderDescriptor(id, id, ProviderKind.BUILTIN, "1.0")
         override val capabilities = ProviderCapabilities(search = true, playback = true)
         override suspend fun initialize() { delay(50) }
         override suspend fun search(keyword: String, kind: EntityKind, page: Int, pageSize: Int) =
             com.muse.core.model.Page((0 until count).map { song(id, it) }, count, more = false)
+    }
+
+    /** 记录 logout 调用次数：重装 / 禁用 / 注销插件时不应该被登出（否则 Node 插件会清空凭据保险箱） */
+    private inner class LogoutTrackingProvider(id: String) : GoodProvider(id, 1) {
+        var logoutCalls = 0
+        override suspend fun logout() { logoutCalls += 1 }
     }
 
     /** 初始化时抛异常的 Provider */
@@ -163,5 +169,23 @@ class ProviderRegistryTest {
         )
         registry.initialize()
         assertEquals(setOf("a", "c"), registry.ready.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `unregister、重新 register、shutdown 都不会触发 logout 清空登录`() = runTest {
+        val provider = LogoutTrackingProvider("bilibili")
+        val registry = ProviderRegistry(setOf(provider))
+        registry.initialize()
+
+        registry.unregister("bilibili")
+        assertEquals(0, provider.logoutCalls)
+
+        // 插件重装 / 升级：sync() 会先 unregister 再 register（register 内部也会 unregister 同名旧实例）
+        registry.register(provider)
+        registry.register(provider)
+        assertEquals(0, provider.logoutCalls)
+
+        registry.shutdown()
+        assertEquals(0, provider.logoutCalls)
     }
 }

@@ -8,16 +8,13 @@ import com.muse.core.model.Song
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -47,8 +44,6 @@ data class ProviderStatus(
 class ProviderRegistry @Inject constructor(
     private val providers: Set<@JvmSuppressWildcards MusicProvider>,
 ) {
-    private val registryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
     private val byId = ConcurrentHashMap<String, MusicProvider>()
     private val _status = MutableStateFlow<Map<String, ProviderStatus>>(emptyMap())
     val status: StateFlow<Map<String, ProviderStatus>> = _status.asStateFlow()
@@ -114,11 +109,16 @@ class ProviderRegistry @Inject constructor(
         return status
     }
 
-    /** 注销一个 Provider（插件卸载/禁用后）。不存在时静默。 */
+    /**
+     * 注销一个 Provider（插件卸载/禁用/重装后）。不存在时静默。
+     *
+     * 注意：这里**不能**调用 `logout()`。`NodeProviderManager.sync()` 在插件重装 / 升级 / 禁用时
+     * 都会先 unregister 再 register，而 Rhine 插件的 logout 会清空凭据保险箱 —— 之前正是这里
+     * 把用户的登录 Cookie 清掉了，导致重装插件后掉登录。退出登录只应由用户显式操作触发。
+     */
     suspend fun unregister(id: String) {
-        val removed = byId.remove(id) ?: return
+        byId.remove(id) ?: return
         _status.value = _status.value - id
-        try { removed.logout() } catch (_: Exception) { }
     }
 
     /** 聚合搜索：返回各 Provider 结果；单个 Provider 失败只记入 notice */
@@ -197,11 +197,9 @@ class ProviderRegistry @Inject constructor(
     }
 
     fun shutdown() {
-        registryScope.launch {
-            byId.values.forEach { p ->
-                try { p.logout() } catch (_: Exception) { }
-            }
-        }
+        // 进程退出/测试清理只释放资源；不能 logout()，否则会把用户保存在本机的登录凭据清空。
+        byId.clear()
+        _status.value = emptyMap()
     }
 
     companion object {

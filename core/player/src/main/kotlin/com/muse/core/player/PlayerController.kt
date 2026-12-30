@@ -203,6 +203,22 @@ class PlayerController @Inject constructor(
         _playRequested.tryEmit(Unit)
     }
 
+    /** 懒解析队列：后台解析完一首后追加到队尾（不打断当前播放） */
+    fun appendToQueue(item: MediaItem) {
+        val p = controller ?: return
+        queueManager.enqueue(p, item)
+    }
+
+    /**
+     * 懒解析队列：当前曲之前的曲目解析完插入队首，这样「上一首」仍能按原列表顺序工作。
+     * ExoPlayer 在插入当前位置之前的条目时会自动平移 currentMediaItemIndex，不影响正在播放的歌。
+     */
+    fun prependToQueue(item: MediaItem) {
+        val p = controller ?: return
+        p.addMediaItem(0, item)
+        queueManager.persistSnapshot(p)
+    }
+
     /**
      * 恢复上次会话：装入队列、定位到 [index] 的 [positionMs]，**暂停态**（用户决策：启动后不出声，
      * 点播放才续播）。调用方已把 key 解析成 MediaItem（在线歌要重新 resolvePlayback），这里只负责摆好。

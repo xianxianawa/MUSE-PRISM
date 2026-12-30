@@ -59,12 +59,20 @@ class PlaybackSessionRestorer @Inject constructor(
         val currentEntity = wantKey?.let { byKey[it] } ?: return
         val currentItem = buildItem(currentEntity)
 
-        // 其余曲目逐首解析，失败的跳过（在线歌 URL 可能过期 / 下架）
+        // 其余曲目逐首解析，失败的跳过（在线歌 URL 可能过期 / 下架）。
+        // 只恢复当前曲附近少量在线曲目：旧实现重启时把整个队列（可能 50~100 首）全部重新解析，
+        // 每首 view + playurl 两次请求，会在启动瞬间打满音源风控（B 站 412）。本地曲目零成本，全部保留。
         val before = ArrayList<androidx.media3.common.MediaItem>()
         val after = ArrayList<androidx.media3.common.MediaItem>()
+        var onlineBefore = 0
+        var onlineAfter = 0
         for ((i, key) in snap.keys.withIndex()) {
             if (i == wantIdx || key == wantKey) continue
             val entity = byKey[key] ?: continue
+            if (!entity.isLocal) {
+                if (i > wantIdx && onlineAfter >= MAX_ONLINE_AFTER) continue
+                if (i < wantIdx && onlineBefore >= MAX_ONLINE_BEFORE) continue
+            }
             val item = try {
                 buildItem(entity)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -73,7 +81,13 @@ class PlaybackSessionRestorer @Inject constructor(
                 Log.i(TAG, "skip ${entity.key}: ${e.message}")
                 null
             } ?: continue
-            if (i < wantIdx) before += item else after += item
+            if (i < wantIdx) {
+                before += item
+                if (!entity.isLocal) onlineBefore += 1
+            } else {
+                after += item
+                if (!entity.isLocal) onlineAfter += 1
+            }
         }
         val items = before + currentItem + after
         val idx = before.size
@@ -113,5 +127,9 @@ class PlaybackSessionRestorer @Inject constructor(
 
     private companion object {
         const val TAG = "MUSE-Session"
+        /** 启动恢复时最多重新解析的“当前曲之后”在线曲目数 */
+        const val MAX_ONLINE_AFTER = 5
+        /** 启动恢复时最多重新解析的“当前曲之前”在线曲目数 */
+        const val MAX_ONLINE_BEFORE = 2
     }
 }

@@ -1,0 +1,335 @@
+diff --git a/plugins/bilibili/plugin.cjs b/plugins/bilibili/plugin.cjs
+index e1c43df..1065d18 100644
+--- a/plugins/bilibili/plugin.cjs
++++ b/plugins/bilibili/plugin.cjs
+@@ -1022,7 +1022,22 @@ async function requestCookie(host) {
+     } catch {
+         guest = '';
+     }
+-    return [cookieHeader(host), guest].filter(Boolean).join('; ');
++    // 与浏览器一致：同名 Cookie 只保留一个；宿主已保存的（登录后）设备标识优先。
++    // 旧实现无条件把 guest buvid3/4 追加在宿主 Cookie 后，会产生同名重复 Cookie。
++    const merged = new Map();
++    for (const part of guest.split(';')) {
++        const pair = part.trim();
++        const eq = pair.indexOf('=');
++        if (eq > 0) merged.set(pair.slice(0, eq), pair.slice(eq + 1));
++    }
++    try {
++        for (const [name, value] of Object.entries(host.cookies() || {})) {
++            if (typeof value === 'string' && value) merged.set(name, value);
++        }
++    } catch {
++        // 宿主 Cookie 读取失败时至少保留设备标识。
++    }
++    return [...merged.entries()].map(([name, value]) => `${name}=${value}`).join('; ');
+ }
+ 
+ let lastSpaceAt = 0;
+@@ -1044,8 +1059,7 @@ async function spaceVideoPage(host, mid, pageNo) {
+             web_location: 1280305,
+             gaia_source: 'm_station',
+         });
+-        const guest = await guestBuvidCookie();
+-        const cookie = [cookieHeader(host), guest].filter(Boolean).join('; ');
++        const cookie = await requestCookie(host);
+         const json = await requestJson(`${API}/x/space/wbi/arc/search?${query}`, {
+             host,
+             userAgent: MOBILE_UA,
+@@ -1283,11 +1297,55 @@ function allowedCdn(hostname) {
+         host === 'bilivideo.com' ||
+         host.endsWith('.bilivideo.com') ||
+         host.endsWith('.bilivideo.cn') ||
++        host.endsWith('.bilivideo.net') ||
+         host.endsWith('.akamaized.net') ||
+-        host.endsWith('.szbdyd.com')
++        host.endsWith('.szbdyd.com') ||
++        // 2025-12 起 B 站部分音频会分配到 PCDN 节点（*.edge.mountaintoys.cn:端口）；
++        // 不放进白名单会被本机代理直接 403，表现为“有的歌能放、有的歌 403”。
++        host === 'mountaintoys.cn' ||
++        host.endsWith('.mountaintoys.cn') ||
++        host.endsWith('.acgvideo.com') ||
++        host.endsWith('.hdslb.com')
+     );
+ }
+ 
++const PROXY_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
++const PROXY_MAX_REDIRECTS = 5;
++
++function isPcdnStreamUrl(value) {
++    try {
++        const u = new URL(value);
++        return Boolean(u.port) || u.hostname.toLowerCase().endsWith('.mountaintoys.cn');
++    } catch {
++        return true;
++    }
++}
++
++/**
++ * 从 B 站返回的音频流里选一个可代理的地址：
++ * 主地址（baseUrl）有时指向 PCDN（带端口 / mountaintoys），在部分网络下不稳定；
++ * 同一 track 的 backupUrl 往往还是 bilivideo.com 标准节点，优先用它，失败再回退主地址。
++ */
++function chooseStreamUrl(stream) {
++    const candidates = [];
++    const push = (value) => {
++        if (typeof value === 'string' && value && !candidates.includes(value)) candidates.push(value);
++    };
++    push(stream?.baseUrl || stream?.base_url);
++    for (const key of ['backupUrl', 'backup_url']) {
++        if (Array.isArray(stream?.[key])) stream[key].forEach(push);
++    }
++    const allowed = candidates.filter((value) => {
++        try {
++            const u = new URL(value);
++            return u.protocol === 'https:' && allowedCdn(u.hostname);
++        } catch {
++            return false;
++        }
++    });
++    return allowed.find((value) => !isPcdnStreamUrl(value)) || allowed[0] || candidates[0] || '';
++}
++
+ function handleProxy(token, request, response) {
+     const prefix = `/stream/${token}/`;
+     let url;
+@@ -1324,6 +1382,7 @@ function handleProxy(token, request, response) {
+         response.end();
+         return;
+     }
++    const method = request.method === 'HEAD' ? 'HEAD' : 'GET';
+     const headers = {
+         'User-Agent': UA,
+         Referer: REFERER,
+@@ -1331,40 +1390,112 @@ function handleProxy(token, request, response) {
+         'Accept-Encoding': 'identity',
+     };
+     if (request.headers.range) headers.Range = request.headers.range;
+-    const upstream = https.request(
+-        target,
+-        { method: request.method === 'HEAD' ? 'HEAD' : 'GET', headers, timeout: 20000 },
+-        (remote) => {
+-            const outgoing = {};
+-            for (const key of [
+-                'content-type',
+-                'content-length',
+-                'content-range',
+-                'accept-ranges',
+-                'etag',
+-                'last-modified',
+-                'cache-control',
+-            ]) {
+-                if (remote.headers[key]) outgoing[key] = remote.headers[key];
+-            }
+-            response.writeHead(remote.statusCode || 502, outgoing);
+-            if (request.method === 'HEAD') {
+-                remote.resume();
+-                response.end();
+-            } else {
+-                remote.pipe(response);
+-            }
+-        },
+-    );
+-    upstream.on('timeout', () => upstream.destroy(new Error('timeout')));
+-    upstream.on('error', () => {
++
++    let current = null;
++    let closed = false;
++
++    const fail = () => {
++        if (current) {
++            const doomed = current;
++            current = null;
++            doomed.destroy();
++        }
+         if (!response.headersSent) response.writeHead(502);
+-        response.end();
+-    });
++        if (!response.writableEnded) response.end();
++    };
++
++    const requestHop = (targetUrl, redirectsUsed) => {
++        if (closed) return;
++        let upstream;
++        try {
++            upstream = https.request(
++                targetUrl,
++                { method, headers, timeout: 20000 },
++                (remote) => {
++                    if (closed || current !== upstream) {
++                        remote.resume();
++                        remote.destroy();
++                        return;
++                    }
++                    const status = remote.statusCode || 502;
++                    if (PROXY_REDIRECT_STATUSES.has(status)) {
++                        const location = remote.headers.location;
++                        current = null;
++                        remote.resume();
++                        remote.destroy();
++                        if (typeof location !== 'string' || !location.trim()) {
++                            fail();
++                            return;
++                        }
++                        if (redirectsUsed >= PROXY_MAX_REDIRECTS) {
++                            fail();
++                            return;
++                        }
++                        let next;
++                        try {
++                            next = new URL(location, targetUrl);
++                        } catch {
++                            fail();
++                            return;
++                        }
++                        if (next.protocol !== 'https:' || !allowedCdn(next.hostname)) {
++                            fail();
++                            return;
++                        }
++                        requestHop(next, redirectsUsed + 1);
++                        return;
++                    }
++                    if (status >= 300 && status < 400) {
++                        current = null;
++                        remote.resume();
++                        remote.destroy();
++                        fail();
++                        return;
++                    }
++                    const outgoing = {};
++                    for (const key of [
++                        'content-type',
++                        'content-length',
++                        'content-range',
++                        'accept-ranges',
++                        'etag',
++                        'last-modified',
++                        'cache-control',
++                    ]) {
++                        if (remote.headers[key]) outgoing[key] = remote.headers[key];
++                    }
++                    response.writeHead(status, outgoing);
++                    if (method === 'HEAD') {
++                        remote.resume();
++                        response.end();
++                    } else {
++                        remote.pipe(response);
++                    }
++                },
++            );
++        } catch {
++            fail();
++            return;
++        }
++        current = upstream;
++        upstream.on('timeout', () => {
++            if (current === upstream) upstream.destroy(new Error('timeout'));
++        });
++        upstream.on('error', () => {
++            if (current === upstream) fail();
++        });
++        upstream.end();
++    };
++
+     request.on('close', () => {
+-        if (!response.writableEnded) upstream.destroy();
++        closed = true;
++        if (!response.writableEnded && current) {
++            const doomed = current;
++            current = null;
++            doomed.destroy();
++        }
+     });
+-    upstream.end();
++    requestHop(target, 0);
+ }
+ 
+ async function proxyUrl(targetUrl, kind) {
+@@ -1469,19 +1600,55 @@ function fallbackReason(requested, delivered) {
+ const playurlCache = new Map();
+ const PLAYURL_TTL = 60 * 1000;
+ 
++/**
++ * 2026 年起 B 站 /x/player/wbi/playurl 会校验浏览器指纹参数：
++ * 缺少 dm_img_* 与 web_location 时直接返回 HTTP 412（即使 WBI 签名与 Cookie 都正确）。
++ * 这些字段会由 api() -> signedQuery() 统一参与 WBI 签名，不能签名后再追加。
++ * 取值形状对齐 PiliPlus / yt-dlp / BiliNote #410；B 站只校验字段存在与形状。
++ */
++function playurlRiskParams() {
++    const randomBase64 = (min, max) => {
++        const size = min + crypto.randomInt(0, max - min + 1);
++        return crypto.randomBytes(size).toString('base64').replace(/=+$/, '');
++    };
++    return {
++        // 视频详情页播放器的 web_location；BiliNote / PiliPlus 均验证可用。
++        web_location: 1315873,
++        gaia_source: 'pre-load',
++        isGaiaAvoided: true,
++        try_look: 1,
++        dm_img_list: '[]',
++        dm_img_str: randomBase64(16, 64),
++        dm_cover_img_str: randomBase64(32, 128),
++        dm_img_inter: '{"ds":[],"wh":[0,0,0],"of":[0,0,0]}',
++    };
++}
++
+ async function playurlPayload(host, data, cid) {
+     const key = `${data.bvid}:${cid}`;
+     const hit = playurlCache.get(key);
+     if (hit && Date.now() - hit.at < PLAYURL_TTL) return hit.payload;
+-    const json = await api(host, '/x/player/wbi/playurl', {
++    const params = {
+         bvid: data.bvid,
++        // 部分视频/账号缺少 avid 也会被 playurl 网关返回 412（yt-dlp #14830 多人实测）。
++        ...(data.aid ? { avid: data.aid } : {}),
+         cid,
+         fnval: 4048,
+         fnver: 0,
+         fourk: 1,
+         qn: 127,
+         platform: 'pc',
+-    });
++        ...playurlRiskParams(),
++    };
++    let json;
++    try {
++        json = await api(host, '/x/player/wbi/playurl', params);
++    } catch (error) {
++        // 只对 playurl 网关的 412 做一次旧端点回退；其他错误原样抛出，不盲目重试。
++        // yt-dlp #16962 / #14830 多人实测：/x/player/playurl 不经过 WBI playurl 风控网关。
++        if (error?.errorKey !== 'bilibili.rate-limited') throw error;
++        json = await api(host, '/x/player/playurl', params);
++    }
+     const payload = json?.data;
+     if (!payload) throw new BiliError('B 站没有返回播放信息', { code: 502, errorKey: 'bilibili.invalid-response' });
+     if (playurlCache.size > 50) playurlCache.clear();
+@@ -1518,7 +1685,8 @@ async function playback(host, ref, qualityId) {
+     }
+ 
+     const { stream, info } = picked;
+-    const sourceUrl = stream.baseUrl || stream.base_url;
++    const sourceUrl = chooseStreamUrl(stream);
++    if (!sourceUrl) throw new BiliError('该视频没有可播放的音频流', { code: 404, errorKey: 'bilibili.not-found' });
+     const url = await proxyUrl(sourceUrl, info.format);
+     const delivered = info.option;
+     const fallback = requested !== 'auto' && delivered !== requested;
+@@ -1625,8 +1793,7 @@ async function mvVersions(host, track) {
+ }
+ 
+ async function playerSubtitleEntries(host, data, cid) {
+-    const guest = await guestBuvidCookie();
+-    const cookie = [cookieHeader(host), guest].filter(Boolean).join('; ');
++    const cookie = await requestCookie(host);
+     const attempts = [];
+     try {
+         await ensureWbi(host);
+@@ -2364,8 +2531,7 @@ async function zoneRequest(host, endpoint, params) {
+     const query = Object.keys(params)
+         .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(String(params[key]))}`)
+         .join('&');
+-    const guest = await guestBuvidCookie();
+-    const cookie = [cookieHeader(host), guest].filter(Boolean).join('; ');
++    const cookie = await requestCookie(host);
+     return requestJson(`${API}${endpoint}${query ? '?' + query : ''}`, {
+         host,
+         userAgent: UA,

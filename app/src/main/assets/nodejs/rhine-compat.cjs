@@ -4698,6 +4698,7 @@ function createRhineApi(factory, opts) {
       }
       if (!name) continue;
       const stored = stringifyCredValue(value);
+      if (stored === "") continue;
       ctx.setCredential(name, stored);
       changed = true;
     }

@@ -198,10 +198,10 @@ class CollectionDetailViewModel @Inject constructor(
 
     fun retry() = load()
 
-    /** 点某一首：把已加载的曲目整个塞进队列，从点的那首开始 */
+    /** 点某一首：先只解析点的那首立即起播，其余已加载曲目由后台逐首补进队列（避免一次发上百个解析请求触发风控） */
     fun play(songs: List<Song>, index: Int) {
         if (songs.isEmpty()) return
-        playback.playAll(songs, startIndex = index, resolvingKey = songs[index].ref.key)
+        playback.playProgressive(songs, startIndex = index, resolvingKey = songs[index].ref.key)
     }
 
     private companion object {

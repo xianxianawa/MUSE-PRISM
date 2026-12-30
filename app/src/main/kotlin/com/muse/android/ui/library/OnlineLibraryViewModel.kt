@@ -125,7 +125,7 @@ class OnlineLibraryViewModel @Inject constructor(
             try {
                 val page = platformSession.likedSongsCurrent(1, LIKED_PLAY)
                 if (gen != platformSession.generation.value || page.items.isEmpty()) return@launch
-                playback.playAllSkippingUnavailable(page.items, startIndex = 0)
+                playback.playProgressive(page.items, startIndex = 0)
             } catch (e: ProviderError) {
                 _ui.update { it.copy(failure = e.message) }
             }

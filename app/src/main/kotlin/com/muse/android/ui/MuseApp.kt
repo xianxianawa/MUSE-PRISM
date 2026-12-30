@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -128,6 +129,13 @@ fun MuseApp(
         val navController = rememberNavController()
         val backStack by navController.currentBackStackEntryAsState()
         val currentRoute = backStack?.destination?.route
+        // 安全返回：只有触发返回的页面本身仍是当前页时才 pop。
+        // Navigation 的退场动画期间旧页面仍会接收点击：切源后按返回、紧接着又点新页面同位置的按钮时，
+        // 旧页面的返回回调会再 pop 一次，把起始页播放页也弹出导航栈，NavHost 空栈后只剩背景（表现像卡死）。
+        // 用 backStackEntry.id 校验后，退场中的旧页面点击不会再误伤新页面。
+        val popFrom: (NavBackStackEntry) -> Unit = { entry ->
+            if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack()
+        }
         // 全局播放错误（CDN 过期 / 断网 / 解码失败）：Service 侧自动跳过失败后才在这里弹出
         val playerSnackbar = remember { SnackbarHostState() }
         LaunchedEffect(playerState.error) {
@@ -213,30 +221,30 @@ fun MuseApp(
                           onToggleFavorite = viewModel::toggleFavorite,
                       )
                 }
-                composable(Routes.MENU) {
+                composable(Routes.MENU) { entry ->
                     MenuScreen(
                         platformName = currentPlatform?.let { p -> platforms.firstOrNull { it.id == p.id }?.name } ?: Platform.Local.NAME,
-                        onBack = { navController.popBackStack() },
+                        onBack = { popFrom(entry) },
                         onOpenLibrary = { navController.navigate(Routes.LIBRARY) { launchSingleTop = true } },
                         onOpenPlaylists = { navController.navigate(Routes.PLAYLISTS) { launchSingleTop = true } },
                         onOpenRecent = { navController.navigate(Routes.RECENT) },
                         onOpenDiscover = { navController.navigate(Routes.DISCOVER) },
                     )
                 }
-                composable(Routes.SEARCH) {
+                composable(Routes.SEARCH) { entry ->
                     SearchScreen(
                         onOpenSettings = { navController.navigate(Routes.SOURCES) },
-                        onBack = { navController.popBackStack() },
+                        onBack = { popFrom(entry) },
                     )
                 }
-                composable(Routes.RECENT) {
-                    RecentScreen(onBack = { navController.popBackStack() })
+                composable(Routes.RECENT) { entry ->
+                    RecentScreen(onBack = { popFrom(entry) })
                 }
-                composable(Routes.DISCOVER) {
+                composable(Routes.DISCOVER) { entry ->
                     // ADR-019：发现页按当前平台渲染；点专辑 / 歌单卡 → 合集详情（M9.3）
                     DiscoverScreen(
                         onOpenSettings = { navController.navigate(Routes.SOURCES) },
-                        onBack = { navController.popBackStack() },
+                        onBack = { popFrom(entry) },
                         onOpenCollection = { ref, title, subtitle ->
                             navController.navigate(Routes.collection(ref, title, subtitle))
                         },
@@ -251,24 +259,23 @@ fun MuseApp(
                         navArgument("title") { type = NavType.StringType; defaultValue = "" },
                         navArgument("subtitle") { type = NavType.StringType; nullable = true; defaultValue = null },
                     ),
-                ) {
+                ) { entry ->
                     CollectionDetailScreen(
-                        onBack = { navController.popBackStack() },
-                        onPlatformGone = { navController.popBackStack() },
+                        onBack = { popFrom(entry) },
+                        onPlatformGone = { popFrom(entry) },
                     )
                 }
-                composable(Routes.LIBRARY) {
+                composable(Routes.LIBRARY) { entry ->
                     // 菜单「曲库」：固定显示本地扫描的歌曲，不再按当前平台分发
-                    LibraryScreen(onBack = { navController.popBackStack() })
+                    LibraryScreen(onBack = { popFrom(entry) })
                 }
-                composable(Routes.PLAYLISTS) {
+                composable(Routes.PLAYLISTS) { entry ->
                     // 菜单「我的歌单」：按当前平台显示账号 / 喜欢的音乐 / 我的歌单（M9.1）
                     val p = currentPlatform
                     val platformName = p?.let { cp -> platforms.firstOrNull { it.id == cp.id }?.name ?: cp.id } ?: "我的歌单"
                     when {
                         p is Platform.Online && viewModel.supportsPersonalPlaylists(p.id) -> OnlineLibraryScreen(
-                            onOpenSettings = { navController.navigate(Routes.SOURCES) },
-                            onBack = { navController.popBackStack() },
+                            onBack = { popFrom(entry) },
                             onLogin = { navController.navigate(Routes.login(p.id)) },
                             onOpenCollection = { ref, title, subtitle ->
                                 navController.navigate(Routes.collection(ref, title, subtitle))
@@ -287,8 +294,7 @@ fun MuseApp(
                             favorites = favorites,
                             currentKey = playerState.currentKey,
                             isPlaying = playerState.isPlaying,
-                            onBack = { navController.popBackStack() },
-                            onOpenSettings = { navController.navigate(Routes.SOURCES) },
+                            onBack = { popFrom(entry) },
                             onOpenDiscover = if (p is Platform.Online) {
                                 { navController.navigate(Routes.DISCOVER) }
                             } else null,
@@ -297,24 +303,24 @@ fun MuseApp(
                         else -> PlaceholderScreen(Routes.PLAYLISTS, "我的歌单")
                     }
                 }
-                composable(Routes.SOURCES) {
+                composable(Routes.SOURCES) { entry ->
                     MusicSourcesScreen(
-                        onBack = { navController.popBackStack() },
+                        onBack = { popFrom(entry) },
                         onOpenPlugins = { navController.navigate(Routes.PLUGINS) },
                         onLogin = { providerId -> navController.navigate(Routes.login(providerId)) },
                     )
                 }
-                composable(Routes.PLUGINS) {
+                composable(Routes.PLUGINS) { entry ->
                     PluginMarketScreen(
-                        onBack = { navController.popBackStack() },
+                        onBack = { popFrom(entry) },
                         onLogin = { providerId -> navController.navigate(Routes.login(providerId)) },
                     )
                 }
                 composable(
                     Routes.LOGIN,
                     arguments = listOf(navArgument("providerId") { type = NavType.StringType }),
-                ) {
-                    ProviderLoginScreen(onBack = { navController.popBackStack() })
+                ) { entry ->
+                    ProviderLoginScreen(onBack = { popFrom(entry) })
                 }
                 }
             }
@@ -326,40 +332,6 @@ fun MuseApp(
                 BaSplashScreen(
                     modifier = Modifier.fillMaxSize(),
                     onFinished = { showSplash = false },
-                )
-            }
-        }
-    }
-}
-
-/** 「我的歌单」在本地平台下的空态：本地音乐没有在线歌单，引导去「音乐来源」切平台 */
-@Composable
-private fun PlaylistsNeedOnlineScreen(
-    onBack: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            MuseTopBar(title = "我的歌单", subtitle = Platform.Local.NAME, onBack = onBack)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                BaEmptyState(
-                    title = "本地音乐没有在线歌单",
-                    message = "切到网易云 / QQ / 酷狗等在线平台后，这里显示你的歌单、收藏和喜欢的音乐",
-                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                    action = {
-                        BaButton(
-                            text = "去音乐来源切换",
-                            onClick = onOpenSettings,
-                            style = BaButtonStyle.Primary,
-                            icon = Icons.Rounded.Tune,
-                        )
-                    },
-                    modifier = Modifier.padding(horizontal = MuseSpacing.sm),
                 )
             }
         }
