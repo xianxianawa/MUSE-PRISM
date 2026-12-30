@@ -806,3 +806,70 @@ GitHub Release `v0.1.2`（替代 v0.1.1 并撤回 v0.1.1）；手机覆盖升级
 | 发布 APK、更新文档与三处备份 | Release v0.2.2（Latest）、update.json 0.2.2、README / CHANGELOG / THIRD_PARTY / 审计 §20–§22、market-overrides README；桌面 / OneDrive / D 盘备份（§21.4，含本节后的文档与证据同步） |
 
 结论：该阶段目标已达成，最终对外版本为 **PRISM v0.2.2**；后续新反馈另开版本处理。
+
+## 23. 阶段十九 v0.2.3：修复 QQ 音乐市场安装「安装包大小不符」（CDN 旧缓存）（2026-12-30）
+
+### 23.1 用户反馈与现场
+
+用户发来手机截图：「朋友 QQ 音乐下载不了」。插件市场 QQ 音乐卡片（市场版本 2.1.1）报：
+
+> 安装包大小不符（期望 715349，实际 715307）
+
+底部 toast 同样显示「安装失败：安装包大小不符（期望 715349，实际 715307）」。用户截图保存在 `.build-logs/qq-before-error.jpg`。
+
+### 23.2 根因定位
+
+- 本地 `index-v4.json` / `index-v5.json` / `index-v6` 中 QQ 2.1.1 的 `package` 都是 `size=715349`、`sha256=365faad8…`；本地 `market/packages/qq-2.1.1.museplugin` 也是 715349 B。
+- git 历史：`f1b9111` 的 `qq-2.1.1.museplugin` 为 **715,307 B**；`f8d15ff`（v0.2.0）改成 **715,349 B**，但文件名仍是 `qq-2.1.1.museplugin`。旧字节被 jsDelivr gcore 节点长期缓存。
+- 四镜像实测（`index-v5` 7 个包逐一比对 size/sha256）：
+
+| 插件 | raw | gcore | testingcf | fastly |
+|---|---|---|---|---|
+| qq 2.1.1 | OK | **BAD（715307 / `0f552689…`）** | OK | OK |
+| 其余 6 个 | OK | OK | OK | OK |
+
+  即：索引（715349）来自任一镜像都是新的，但安装包从 gcore 下载会拿到旧字节 715307 → `downloadToFile` 尺寸校验失败；这正是截图中的 42 字节差值来源。旧版 v0.2.2 App 默认市场走 gcore，因此中招。
+- 尝试 `https://purge.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/packages/qq-2.1.1.museplugin` 与 `index-v5/v4.json`：purge 返回 finished（CF/FY 为 true），但稍后 gcore / testingcf / fastly 仍返回旧包 / 旧索引，**不能依赖 purge**。
+
+### 23.3 修复
+
+1. **包文件名带内容哈希（根治 CDN 同名旧缓存）**：`scripts/build-muse-market.mjs` 新增 `pkgFileName(id, version, buf) = <id>-<version>-<sha8>.museplugin`；`INDEX_VERSION = 6`。新索引 `index-v6.json` 的 7 个包均为全新 URL：
+   - msr 1.0.1 `msr-1.0.1-3be53059.museplugin`
+   - netease 2.1.10 `netease-2.1.10-e7a9cedf.museplugin`
+   - qq 2.1.1 `qq-2.1.1-365faad8.museplugin`
+   - kugou 2.1.2 `kugou-2.1.2-1228ea1f.museplugin`
+   - bodian 0.1.9 `bodian-0.1.9-6990ea7d.museplugin`
+   - bilibili 1.9.4 `bilibili-1.9.4-35205d56.museplugin`
+   - rymusic 0.5.4 `rymusic-0.5.4-17db6e4b.museplugin`
+   旧无后缀包全部保留（旧 index-v2..v5 仍可读）；脚本结束时自动清理「被覆盖的上游版本」留下、当前索引不引用的哈希包（bilibili 1.9.1 / bodian 0.1.8 / kugou 2.1.1 / netease 2.1.9 / qq 2.1.0 的哈希副本）。
+2. **修补旧索引**：`index-v4.json` 与 `index-v5.json` 里 QQ 的 `package.url` 从 `packages/qq-2.1.1.museplugin` 改为 `packages/qq-2.1.1-365faad8.museplugin`（size/sha 不变）；旧版 App 刷新市场后能拿到新 URL（但 CDN 对旧索引本身的缓存可能滞后，见 §23.6）。
+3. **App 下载自动换镜像**：`PluginMarket`：
+   - `DEFAULT_INDEX_URL` / `MIRROR_INDEX_URLS` 改为 `index-v6.json`。
+   - 新增 `packageBaseCandidates(currentBase, customMarket)`：默认市场按「当前镜像 → 其余 jsDelivr 节点 / GitHub raw」给出候选基址；自定义市场与 `file://` 只按给定基址。
+   - `installFromPackage()` 对候选 URL 依次下载；size 不符、sha256 不符或网络失败时换下一个镜像重试；一旦字节通过校验、安装器拒绝则不再换源（避免重复下载同样的坏包）。
+   - `PluginMarketTest` 新增 4 项：默认 gcore 基址候选顺序、当前 raw 基址优先 raw、自定义市场不回落默认镜像、`file://` 不换源；`PluginMarketTest` 共 7 项全过。
+4. 版本 `0.2.3` / `versionCode 8`；README / CHANGELOG / 第三方审计 / `market-overrides/README.md` / 市场 README 同步到 index-v6 与哈希包名。
+
+### 23.4 验证
+
+| 项 | 结果 |
+|---|---|
+| 单元测试 | `gradlew test` 退出 0；`PluginMarketTest` 7 tests / 0 failures / 0 errors（新增 4 项镜像候选测试全部通过） |
+| 线上 index-v6 | raw / gcore / testingcf / fastly 四镜像均返回 7 个插件，QQ 地址为 `packages/qq-2.1.1-365faad8.museplugin`、size 715349、sha `365faad8…` |
+| 线上哈希 QQ 包（gcore） | 实测 715,349 B / `365faad8f2d0…`（新 URL 不受旧缓存影响） |
+| 旧索引 index-v5 | raw 已更新为哈希 URL；gcore / testingcf / fastly 仍返回缓存中的旧 `qq-2.1.1.museplugin` URL（purge 未刷新）；故旧版 App 需更新或改市场地址 |
+| 模拟器（v0.2.3） | 由 v0.2.2（已装 msr 1.0.1 + bilibili 1.9.4）覆盖安装 v0.2.3，`versionCode=8 / 0.2.3`；打开市场显示实际地址 `https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index-v6.json`、已载 6 个插件；QQ 音乐点「安装」→ 成功，日志 `loaded qq 2.1.1`，卡片显示「市场版本 2.1.1 / 已安装 2.1.1 / 重新安装」；INSTALLED 数由 2 → 3。证据：`.build-logs/qqfix1..8.xml`、`qqfix-installed.png` |
+| 回退路径测试 | 镜像候选逻辑由 4 项单元测试覆盖；模拟器走的是默认 index-v6 新 URL（未触发回退，gcore 哈希包一次成功），回退链路未在设备上强制触发 |
+| 真机 | 修复验证时 `adb devices` 只有 `emulator-5554`，手机未连接（用户确认「没连真机」）；v0.2.3 未在真机安装，真机仍是 v0.2.2（登录/数据保留），连上后 `adb install -r` 或 App 内更新即可 |
+
+### 23.5 构建、发布与备份
+
+- `gradlew test :app:assembleRelease` 通过；APK **54,839,211 B**，SHA-256 `53CF66388AFC41F4E4B8C97FC47FE15F69B58B7FFFCB3CCC594AC99B7DD5938C`；签名 `CN=MUSE-PRISM`（证书 SHA-256 `fd7963ac…`）；`versionCode 8 / 0.2.3`。
+- Release：<https://github.com/xianxianawa/MUSE-PRISM/releases/tag/v0.2.3>（Latest）；资产 `PRISM-v0.2.3.apk` + `SHA256SUMS.txt`；v0.2.2 撤回（只保留最新）；`update.json` 同步为 0.2.3 / 新 SHA。
+- 三处备份（桌面 `MUSE-PRISM-全部备份-20261230` + zip、OneDrive、D 盘）更新为 v0.2.3：APK / mapping / release notes / SHA256SUMS、最新 git bundle、文档（含本节）、index-v6 + 哈希 QQ 包、QQ 报错与修复截图；详见备份内 `备份说明.txt`。
+
+### 23.6 给用户与旧版用户的说明
+
+- 直接升级到 **v0.2.3**（App 内「检查更新」或 Release APK 覆盖安装）后，市场默认读 index-v6，QQ 音乐可正常安装；已装插件与登录保留。
+- 暂时不更新 App（≤v0.2.2）：进入 ⚙ → 插件市场 →「市场地址」改为 raw 的 `https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index-v6.json`（或 testingcf / fastly 的 index-v6）→ 刷新 → 安装 QQ。旧默认 `index-v5` 的 CDN 缓存可能仍指向旧 URL，等缓存过期或更新 App 最稳。
+- 今后任何插件包内容变化都会得到新的哈希文件名，不会再次因 CDN 同名旧缓存导致 size/sha 不符；App 的镜像回退也会在单个节点缓存异常时兜底。

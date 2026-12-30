@@ -25,7 +25,7 @@
 import { createHash } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import {
-    readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, existsSync, rmSync, statSync,
+    readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, existsSync, rmSync, statSync, unlinkSync,
 } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -374,6 +374,15 @@ writeFileSync(join(outDir, 'index.json'), indexText);
 // 以后市场内容有变化时递增 INDEX_VERSION 并同步改 App 的 PluginMarket.DEFAULT_INDEX_URL。
 const INDEX_VERSION = 6;
 writeFileSync(join(outDir, `index-v${INDEX_VERSION}.json`), indexText);
+
+// 清理「被覆盖的上游版本」留下的未引用哈希包（旧无后缀包保留给旧索引；旧 index 不引用哈希名）
+const referencedPkgs = new Set(plugins.map((p) => p.package.url));
+for (const f of readdirSync(pkgDir)) {
+    if (/^[a-z0-9]+-\d+\.\d+\.\d+-[0-9a-f]{8}\.museplugin$/.test(f) && !referencedPkgs.has(`packages/${f}`)) {
+        unlinkSync(join(pkgDir, f));
+        console.log(`  [清理] 未被当前索引引用的哈希包 ${f}`);
+    }
+}
 
 writeFileSync(join(outDir, 'README.md'),
     '# MUSE 自建插件市场\n\n' +

@@ -1,9 +1,9 @@
 {
-  "version": "0.2.2",
-  "tag": "v0.2.2",
-  "apkUrl": "https://github.com/xianxianawa/MUSE-PRISM/releases/download/v0.2.2/PRISM-v0.2.2.apk",
+  "version": "0.2.3",
+  "tag": "v0.2.3",
+  "apkUrl": "https://github.com/xianxianawa/MUSE-PRISM/releases/download/v0.2.3/PRISM-v0.2.3.apk",
   "size": 54839211,
-  "sha256": "b81be304a85c11568be574a62667b5984ec03b94186429d003c0205da7e1a8af",
-  "publishedAt": "2026-12-30T22:15:00+08:00",
-  "notes": "PRISM v0.2.2：修复「收藏到收藏夹」弹层副标题在其它平台也显示「B 站即收藏夹」（现按音源显示：B 站即收藏夹 / 平台自建歌单）；修复波点/QQ 未登录时收藏弹层误显示「还没有收藏夹」（现显示请先登录提示）。同时包含 v0.2.1 的 B 站分 P 视频修复（bilibili 1.9.4 + 市场 index-v5）与 v0.2.0 全部更新：会话恢复、整张歌单播放列表、收藏夹收藏/新建、红心与平台喜欢双向同步、最近播放按模块过滤、歌词逐行扫光、App 内检查更新、PRISM 新图标与应用名。"
+  "sha256": "53cf66388afc41f4e4b8c97fc47fe15f69b58b7fffcb3ccc594ac99b7dd5938c",
+  "publishedAt": "2026-12-30T23:58:00+08:00",
+  "notes": "PRISM v0.2.3：修复插件市场安装 QQ 音乐时报「安装包大小不符（期望 715349，实际 715307）」——gcore.jsdelivr.net 缓存了旧 qq-2.1.1 包；现市场包文件名带内容哈希（index-v6）、旧索引 v4/v5 的 QQ 包地址已修补、App 下载校验失败自动换镜像重试。同时包含 v0.2.2（收藏弹层平台文案、波点/QQ 未登录提示）、v0.2.1（B 站分 P 视频，bilibili 1.9.4 + 市场索引）与 v0.2.0 全部更新：会话恢复、整张歌单播放列表、收藏夹收藏/新建、红心与平台喜欢双向同步、最近播放按模块过滤、歌词逐行扫光、App 内检查更新、PRISM 新图标与应用名。"
 }
