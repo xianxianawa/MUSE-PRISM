@@ -924,7 +924,9 @@ GitHub Release `v0.1.2`（替代 v0.1.1 并撤回 v0.1.1）；手机覆盖升级
 - `gradlew test :app:assembleRelease` 退出 0；APK 54,855,595 B，SHA-256 `9DF9B4CE536F4B8A8EC63D69BD79B832A83E37B6CFD36F1463FB5AD213EC3D39`，`versionCode 9 / versionName 0.2.4`，签名沿用 `CN=MUSE-PRISM`。
 - 模拟器 `emulator-5554`（v0.2.4，装 `netease 2.1.10`，未登录）：网易云发现页 → 「2025爆火的网络金曲」歌单（**222 首**）→ 点第 1 首 → 播放列表面板显示「**共 222 首**」（修复前 50）。证据：`.build-logs/queue222.png`、`pq39.xml`、`pq40.xml`。
 - 面板点第 6 首（待加载位置）→ 「到时说爱我」从该位置起播成功；连按「下一首」5 次：6 → 7「左转灯」→ 8「第57次取消发送」→ 9「把回忆拼好给你」→ 10「在加纳共和国离婚」→ **11「最渣男主角」**（第 5 次越过解析窗口边界，修复前无反应）；再按「上一首」3 次回到第 8 首正常。面板保持「共 222 首」。证据：`pq42.xml` ~ `pq45.xml`。无 FATAL。
-- 更新下载镜像：本机国内直连实测见 24.4；App 内下载链路（候选顺序、超时换源、校验门槛）由单测覆盖。**本次模拟器已是 v0.2.4、线上最新为 v0.2.3，未能走一次真实「下载 → 安装」E2E**；发布 v0.2.4 后用 v0.2.3 的设备检查更新即可验证（logcat `PRISM-Update` 可看到实际命中的源）。
+- **App 内更新 E2E（v0.2.3 → v0.2.4，模拟器国内直连、不走代理）**：⚙ → 应用更新 → 检查更新 → 15 s 内「发现新版本 v0.2.4」（版本说明正常显示）→ 下载并安装 → 52.3 MB 下载 **约 12 分钟（≈ 75 KB/s，v0.2.3 旧逻辑走 GitHub 官方直链——正是用户反馈的速度，作为对照基线）** → 大小 54,855,595 B 与 SHA-256 校验通过 → 首次跳系统「Install unknown apps」授权 → 返回后自动拉起安装器「Do you want to update this app?」→ Update →「App installed.」→ `versionCode 9 / versionName 0.2.4`。
+  升级后：4 个插件全部保留并加载（bilibili 1.9.4 / msr 1.0.1 / netease 2.1.10 / qq 2.1.1），会话恢复成功 `restored 8 items from playlist(222), index=2, anchor=14`——升级前 222 首歌单的上下文完整保留，暂停态待播放。证据：`.build-logs/upd4.xml`（发现新版本）、`upd-installer.xml`（系统安装器）、`upd21.xml`（App installed）、`upd24.xml`（恢复后播放页）、`after-update-v024.png`。
+  说明：此次 E2E 跑在 v0.2.3 旧下载逻辑上（无镜像），验证的是发布链路 / 校验 / 覆盖安装 / 数据保留；v0.2.4 的镜像优先 + 自动换源由单测（候选顺序 / 非 GitHub 地址 / pickLatest）与国内直连 HEAD 200（gh-proxy.org 与官方直链均返回 54,855,595 B）覆盖。**v0.2.4 → 下一版的真实下载速度对比需等下次发版**；装着 v0.2.4 的设备下次检查更新时，logcat `PRISM-Update` 会打出实际命中的源。
 - 真机未连接（与 §23 相同），未在真机复测。
 
 ### 24.7 已知限制
