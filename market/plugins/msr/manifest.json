@@ -1,0 +1,72 @@
+{
+    "schemaVersion": 1,
+    "apiVersion": "1.0",
+    "id": "msr",
+    "version": "1.0.0",
+    "requiresHost": ">=1.0",
+    "kind": "official",
+    "publisher": "MUSE",
+    "license": "MIT",
+    "entry": {
+        "file": "plugin.cjs",
+        "sha256": "9e9915c38b6d92e68769d9350ca25c8e93542aaee26a93c3b7603bb49c11db16",
+        "size": 16543
+    },
+    "files": [],
+    "display": {
+        "name": "塞壬唱片",
+        "detail": "鹰角官方 · 搜索 · 歌词 · WAV 无损播放 · 专辑",
+        "order": 4
+    },
+    "capabilities": {
+        "search": true,
+        "suggest": true,
+        "detail": true,
+        "playback": true,
+        "preview": false,
+        "officialPlayback": true,
+        "lyrics": true,
+        "lyricsTranslation": false,
+        "wordLyrics": false,
+        "account": false,
+        "login": false,
+        "discover": true,
+        "categories": false,
+        "userPlaylists": false,
+        "likedSongs": false,
+        "favoriteWrite": false,
+        "playlistWrite": false,
+        "audioQuality": false,
+        "diskCacheAllowed": false,
+        "alternativeSource": false
+    },
+    "login": {
+        "required": false,
+        "methods": []
+    },
+    "credentials": {
+        "auth": {
+            "anyOf": []
+        },
+        "expiredCodes": []
+    },
+    "quality": {
+        "default": "wav",
+        "options": [
+            {
+                "id": "wav",
+                "label": "WAV 无损（官方直链）",
+                "tier": "lossless"
+            }
+        ]
+    },
+    "lyrics": null,
+    "media": {
+        "hosts": [
+            "hycdn.cn",
+            "*.hycdn.cn",
+            "hypergryph.com",
+            "*.hypergryph.com"
+        ]
+    }
+}

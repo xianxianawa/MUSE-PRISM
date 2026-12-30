@@ -93,9 +93,10 @@ banner: { js: '// MUSE <id> plugin — bundles <依赖 + 许可证> ...' },
 | B. 拆成独立插件 | 把替代音源拆成 `unblock.museplugin`，用户按需安装 | 功能不变但多一步；LGPL 边界更清晰 |
 | C. 移除替代音源 | esbuild `alias` 把 `unblockmusic-utils` 指向空 stub（参考 `kugou/build.mjs` 对 dotenv 的做法），bundle 不含 LGPL 代码 | 灰色歌曲无法播放；ADR-008 功能回退；但**零 LGPL 包袱** |
 
-## 5. 不随仓库分发的东西
+## 5. 第三方插件分发（2026-12-30 更新：自建市场 + 随 APK 内置）
 
-- **Rhine 插件市场的第三方插件**（bilibili / bodian / 其他）：运行时从市场下载，许可证以各插件 `manifest.json` 为准。README 已声明「不随本仓库分发」。**建议**：插件详情弹窗显示 `license` 字段（已有），安装前可见。
+- **Rhine 插件市场镜像**（`market/packages/`，全部 MIT）：bilibili 1.9.1 / bodian 0.1.8 / qq 2.1.0 / netease 2.1.9 / kugou 2.1.1 / rymusic 0.5.4。来源 [Rhine-Music-Database/Rhine-Plugin-Market](https://github.com/Rhine-Music-Database/Rhine-Plugin-Market)（MIT），由 `scripts/build-muse-market.mjs` 逐个文件按 manifest 的 sha256/size 校验后原样重新打包；包内 `LICENSE` / `THIRD-PARTY-NOTICES.md` / `sbom.cdx.json` / `COPYING*` 保留，版权归各作者。App 默认市场指向本仓库 `market/index.json`（GitHub raw + jsDelivr 镜像，最后兜底 Rhine 官方市场）；市场里也保留插件 `license` 字段展示。
+- **MUSE 自身插件**（`plugins/msr`、`plugins/qqmusic`；`plugins/netease`、`plugins/kugou` 与 Rhine 同 id，由 Rhine 更高版本在线覆盖）已随 APK 打包进 `app/src/main/assets/bundled-plugins/`，首次启动自动安装；源码、构建脚本与许可证随仓库。
 - **Monster Siren API**：公开无鉴权接口，msr 插件只调用不含代码。
 - **各音乐平台**：通过非官方接口访问，README「关于第三方音源」已声明风险与 ToS 提示。
 

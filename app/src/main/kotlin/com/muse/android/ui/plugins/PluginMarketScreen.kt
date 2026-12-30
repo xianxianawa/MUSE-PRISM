@@ -292,7 +292,7 @@ private fun MarketAddressCard(
         // 标签和 URL 分开两行：URL 是超长不可折行 token，放同一行会被整体挤到第二行再被 maxLines=1 裁掉
         Row(verticalAlignment = Alignment.CenterVertically) {
             BaTag(
-                text = if (isCustom) "自定义" else "默认 Rhine 市场",
+                text = if (isCustom) "自定义" else "默认 MUSE 市场",
                 style = if (isCustom) BaTagStyle.Yellow else BaTagStyle.Cyan,
             )
             Spacer(Modifier.width(MuseSpacing.sm))

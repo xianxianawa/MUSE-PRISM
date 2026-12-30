@@ -12,7 +12,7 @@ MUSE 是一款以多音源整合为核心、采用蔚蓝档案（Blue Archive）
 ## 功能
 
 - **打开就是播放器**：启动直接进播放页，恢复上次曲目和进度（暂停态），点一下播放即续播。所有其他功能从顶栏 ≡ 菜单 / 🔍 搜索 / ⚙ 设置 进。
-- **五大在线音源**：网易云音乐 / QQ 音乐 / 酷狗音乐 / 塞壬唱片 内置，哔哩哔哩 / 波点音乐 可从插件市场安装。每个平台独立的账号、歌单、发现页，切换互不干扰。
+- **五大在线音源**：网易云音乐 / QQ 音乐 / 酷狗音乐 / 塞壬唱片 四个官方插件已随 APK 打包（`app/src/main/assets/bundled-plugins/`），**首次启动自动安装**；哔哩哔哩 / 波点音乐 / B站&YouTube 等可从 App 内插件市场安装。插件市场默认指向 **MUSE 自建市场**（本仓库 `market/`），内含官方插件与 Rhine 市场 MIT 插件的镜像。每个平台独立的账号、歌单、发现页，切换互不干扰。
 - **PRISM 播放内核**：Media3 + MediaSessionService，后台播放 / 通知栏 / 锁屏控制，随机 / 循环 / 竖向音量面板，逐字扫光歌词。
 - **本地曲库**：扫描本地音频，支持系统文件选择器「导入」多选音频（复制进应用目录、读取标签与内嵌封面、自动去重），按专辑 / 歌手浏览，最近播放。
 - **蔚蓝档案风格视觉**：开屏动画、全局点击特效、BA 风格卡片与配色，Compose 原生实现。
@@ -24,7 +24,7 @@ MUSE 是一款以多音源整合为核心、采用蔚蓝档案（Blue Archive）
 
 ```
 MUSE-Android/
-├── app/                 # 主模块：Compose UI（播放页 / 菜单 / 发现 / 曲库 / 搜索 / 来源 / 插件 / 设置）、平台会话、在线播放控制、JNI 桥接
+├── app/                 # 主模块：Compose UI（播放页 / 菜单 / 发现 / 曲库 / 搜索 / 来源 / 插件 / 设置）、平台会话、在线播放控制、JNI 桥接；assets/bundled-plugins 内置插件包
 ├── core/
 │   ├── design/          # 蔚蓝档案风格设计系统（色板、主题、背景、按钮/卡片/弹窗等组件）
 │   ├── model/           # 统一数据模型（Song/Album/Artist/Playlist/Provider/Lyrics）
@@ -35,6 +35,7 @@ MUSE-Android/
 │   ├── noderuntime/     # 内嵌 Node.js 运行时（JNI → worker.cjs，JSON-line 协议）
 │   └── plugin/          # .museplugin 清单解析、ZIP 校验安装、插件市场
 ├── plugins/             # 内置音源插件源码（netease / qqmusic / kugou / msr / echo），esbuild 打包成 plugin.cjs
+├── market/              # MUSE 自建插件市场（index.json + packages + plugins 清单；build-muse-market.mjs 生成）
 ├── scripts/             # 插件打包 / 解包、市场索引、Node 运行时拉取、稳定性测试脚本
 ├── docs/                # 审计报告、技术方案、实施计划、ADR、品牌规范、截图
 └── gradle/libs.versions.toml
@@ -90,6 +91,15 @@ node scripts/build-plugin.mjs plugins/kugou          # 产物 build-plugins/kugo
 adb push build-plugins/kugou-1.1.1.museplugin /sdcard/Download/
 # App 内：菜单 → 插件 → 导入 .museplugin
 ```
+
+其中 `msr`（塞壬唱片）/ `netease` / `qqmusic` / `kugou` 四个官方插件会**随 APK 打包**（`app/src/main/assets/bundled-plugins/`），首次启动由 `BundledPluginInstaller` 自动安装。修改这些插件源码后，记得把新包同步进 assets 并提升 `versionCode`：
+
+```bash
+node scripts/build-plugin.mjs plugins/msr
+cp build-plugins/msr-1.0.0.museplugin app/src/main/assets/bundled-plugins/
+```
+
+启动时只会安装「尚未安装或内置版本更高」的插件；用户已从市场更新到更高版本的插件不会被覆盖，已禁用状态也会保留。
 
 模拟器调试包可以直接覆盖（debug 包才能 `run-as`）：
 
@@ -177,8 +187,12 @@ MUSE 构建产物包含以下第三方组件（版本以各插件 `package.json`
 Gradle 依赖的许可证随 APK 的 `META-INF` 保留；上述 Node 组件与 `libnode.so` **不会**自动进入 `META-INF`，
 其完整许可证清单与版权声明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)，逐项审计过程见 `docs/MUSE_THIRD_PARTY_AUDIT.md`。
 
-此外，App 运行时可从 Rhine 插件市场下载并安装第三方插件（如哔哩哔哩、波点音乐等），
-这些插件由各自作者维护，许可证以插件详情为准，不随本仓库分发。
+**自建插件市场**：App 的插件市场默认地址是本仓库 `market/index.json`（GitHub raw / jsDelivr 镜像，最后兜底回 Rhine 官方市场）。`market/` 由 `scripts/build-muse-market.mjs` 生成：
+
+- MUSE 官方插件：塞壬唱片（`msr` 1.0.0）、QQ 音乐（`qqmusic` 1.1.0，MUSE 版）
+- Rhine 插件市场（MIT）镜像：netease 2.1.9 / qq 2.1.0 / kugou 2.1.1 / bodian 0.1.8 / bilibili 1.9.1 / rymusic 0.5.4（同 id 取更高版本，已逐个文件按 manifest sha256/size 校验；包内 LICENSE / THIRD-PARTY-NOTICES / sbom 原样保留）
+
+也可以在「插件管理 → 市场地址 → 点按修改」里改回 Rhine 官方市场地址。镜像插件版权归各作者所有，许可证见各插件包内 `LICENSE`。
 
 **蔚蓝档案风格视觉**：界面视觉参考第三方公开仓库
 [Tommhy0/ba-frontend-style](https://github.com/Tommhy0/ba-frontend-style) v3.4.0（BA-inspired 设计规范，非官方），

@@ -18,7 +18,7 @@ private val Context.settingsDataStore by preferencesDataStore(name = "muse_setti
 /** 当前平台（providerId）。[PlatformSession.LOCAL_ID] 表示本地音乐。 */
 private val KEY_CURRENT_PLATFORM = stringPreferencesKey("current_platform")
 
-/** 用户自定义的插件市场索引地址；空 = 默认（Rhine 市场 + 镜像回退） */
+/** 用户自定义的插件市场索引地址；空 = 默认（MUSE 市场 + 镜像回退） */
 private val KEY_MARKET_INDEX_URL = stringPreferencesKey("market_index_url")
 
 /**

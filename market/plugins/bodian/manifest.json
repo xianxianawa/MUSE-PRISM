@@ -1,0 +1,363 @@
+{
+    "schemaVersion": 2,
+    "apiVersion": "2.0",
+    "id": "bodian",
+    "version": "0.1.8",
+    "kind": "third-party",
+    "publisher": "Rhine Lab",
+    "requiresHost": ">=2.0 <3.0",
+    "requiresClient": ">=1.3.25",
+    "entry": {
+        "file": "plugin.cjs",
+        "sha256": "9af428900fbacac0c65e56e64f1d2b90b19f81047a96353f4dfc380781c8e85a",
+        "size": 75567
+    },
+    "files": [
+        {
+            "path": "LICENSE",
+            "sha256": "c27b6ff176e3d18edd38bb3afa755b78a73757b0da67c6cbbcc333298eeaccd8",
+            "size": 1520
+        },
+        {
+            "path": "THIRD-PARTY-NOTICES.md",
+            "sha256": "ac8868d51fd2f1575ade397e915226f85691ee7985b794cb6e26a657b464c0f5",
+            "size": 1589
+        },
+        {
+            "path": "sbom.cdx.json",
+            "sha256": "27f837a7bbe4b967b6f2edb6cf0b574a6c91e6918e806ac83b8a01790a618aa8",
+            "size": 1428
+        },
+        {
+            "path": "LyricsKit-LICENSE",
+            "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+            "size": 16725
+        }
+    ],
+    "license": "MIT",
+    "attribution": "THIRD-PARTY-NOTICES.md",
+    "runtime": {
+        "hosting": [
+            "module"
+        ],
+        "sourceEntry": "index.mjs",
+        "bundled": true,
+        "diagnosticsOrdinal": 9
+    },
+    "credentials": {
+        "namespace": "bodian",
+        "shape": "opaque",
+        "auth": {
+            "anyOf": [
+                {
+                    "cookie": "bodian_token"
+                }
+            ],
+            "expiredCodes": [
+                401
+            ]
+        },
+        "legacy": {
+            "default": false
+        }
+    },
+    "display": {
+        "name": "波点音乐",
+        "label": "BODIAN",
+        "detail": "搜索 · 播放 · 歌词 · 歌单",
+        "sessionLabel": "BODIAN SESSION",
+        "order": 50
+    },
+    "capabilities": {
+        "search": true,
+        "suggest": true,
+        "detail": true,
+        "playback": true,
+        "preview": true,
+        "lyrics": true,
+        "account": true,
+        "login": true,
+        "discover": true,
+        "categories": true,
+        "userPlaylists": true,
+        "likedSongs": true,
+        "likedAlbums": true,
+        "mutations": {
+            "likeSong": true,
+            "subscribeAlbum": true,
+            "subscribePlaylist": true,
+            "subscribeArtist": true,
+            "updatePlaylistTracks": true
+        },
+        "playlistManagement": {
+            "createPlaylist": true,
+            "renamePlaylist": true,
+            "deletePlaylist": true
+        },
+        "comments": true
+    },
+    "library": {
+        "columns": [
+            "搜索结果",
+            "喜欢的歌曲",
+            "我的歌单",
+            "收藏歌单",
+            "收藏专辑"
+        ],
+        "sourceOrder": [
+            1,
+            2,
+            3,
+            4,
+            0
+        ],
+        "lanes": 5,
+        "likedModel": "likedIDs",
+        "playlistNameMaxLength": 50,
+        "playlistEditableRule": "all",
+        "dirIdRange": null
+    },
+    "quality": {
+        "default": "standard",
+        "options": [
+            {
+                "id": "master",
+                "label": "臻品母带",
+                "tier": "master",
+                "providerTier": "6"
+            },
+            {
+                "id": "spatial",
+                "label": "臻品全景声",
+                "tier": "hires",
+                "providerTier": "5"
+            },
+            {
+                "id": "zhenpin",
+                "label": "臻品音质2.0",
+                "tier": "hires",
+                "providerTier": "4"
+            },
+            {
+                "id": "lossless",
+                "label": "SQ无损品质",
+                "tier": "lossless",
+                "providerTier": "3"
+            },
+            {
+                "id": "high",
+                "label": "HQ高品质",
+                "tier": "hq",
+                "providerTier": "2"
+            },
+            {
+                "id": "standard",
+                "label": "标准品质",
+                "tier": "standard",
+                "providerTier": "1"
+            }
+        ],
+        "descriptions": {
+            "master": {
+                "title": "臻品母带",
+                "caption": "MASTER",
+                "detail": "还原原声细节",
+                "badge": "master"
+            },
+            "spatial": {
+                "title": "臻品全景声",
+                "caption": "360 AUDIO",
+                "detail": "自研空间音频",
+                "badge": "hires"
+            },
+            "zhenpin": {
+                "title": "臻品音质2.0",
+                "caption": "HIGH-RES",
+                "detail": "音乐品质增强",
+                "badge": "hires"
+            },
+            "lossless": {
+                "title": "SQ无损品质",
+                "caption": "LOSSLESS / SQ",
+                "detail": "无损编码，保留更完整的录音细节",
+                "badge": "sq"
+            },
+            "high": {
+                "title": "HQ高品质",
+                "caption": "HIGH QUALITY",
+                "detail": "更充分保留有损编码中的声音细节",
+                "badge": "hq"
+            },
+            "standard": {
+                "title": "标准品质",
+                "caption": "STANDARD",
+                "detail": "日常聆听，兼顾音质与数据流量",
+                "badge": ""
+            }
+        },
+        "featured": [
+            "zhenpin",
+            "spatial"
+        ],
+        "labels": {
+            "standard": "标准品质",
+            "hq": "HQ高品质",
+            "sq": "SQ无损品质",
+            "hires": "高解析音质",
+            "master": "臻品母带",
+            "spatial": "臻品全景声",
+            "zhenpin": "臻品音质2.0"
+        }
+    },
+    "login": {
+        "required": false,
+        "methods": [
+            {
+                "id": "qr",
+                "type": "qr",
+                "label": "扫码登录"
+            }
+        ],
+        "pollIntervalMs": 1500,
+        "pollTimeoutMs": 180000,
+        "failureMessages": {}
+    },
+    "discover": {
+        "enabled": true,
+        "defaultTab": "playlists",
+        "tabs": [
+            {
+                "id": "playlists",
+                "label": "推荐歌单"
+            },
+            {
+                "id": "daily",
+                "label": "每日推荐"
+            },
+            {
+                "id": "charts",
+                "label": "排行榜"
+            },
+            {
+                "id": "categories",
+                "label": "分类歌单"
+            },
+            {
+                "id": "guess",
+                "label": "猜你想听"
+            }
+        ]
+    },
+    "lyrics": {
+        "sources": [
+            "bodian"
+        ],
+        "fallback": [],
+        "matchMode": "strict",
+        "rateLimitMs": 0,
+        "retryDelaysMs": []
+    },
+    "media": {
+        "hosts": [
+            "kuwo.cn",
+            "*.kuwo.cn",
+            "kwcdn.kuwo.cn",
+            "*.kwcdn.kuwo.cn"
+        ],
+        "coverHosts": [
+            "kuwo.cn",
+            "*.kuwo.cn",
+            "kwcdn.kuwo.cn",
+            "*.kwcdn.kuwo.cn",
+            "qpic.cn",
+            "*.qpic.cn",
+            "qpic.y.qq.com",
+            "*.y.qq.com"
+        ],
+        "allowHttp": false,
+        "schemePolicy": "https",
+        "userAgent": "BoDianMusic/5.9.1 (Android; cn.wenyu.bodian)"
+    },
+    "search": {
+        "enabled": true,
+        "maxQueryLength": 60,
+        "suggest": true,
+        "parseLinks": false
+    },
+    "strings": {
+        "loginHint": "可选登录；公开搜索与免费歌曲不需要账号",
+        "accountNote": "波点音乐账号独立保存",
+        "scanHint": "请用波点音乐 App 扫描并确认登录"
+    },
+    "operations": {
+        "search": true,
+        "suggest": true,
+        "songs": true,
+        "detail": true,
+        "trackPage": true,
+        "artistAlbums": true,
+        "playback": true,
+        "preview": true,
+        "lyrics": true,
+        "account": true,
+        "loginBegin": true,
+        "loginPoll": true,
+        "loginCancel": true,
+        "logout": true,
+        "userPlaylists": true,
+        "likedIDs": true,
+        "likedSongs": true,
+        "likedAlbums": true,
+        "likedState": true,
+        "discover": true,
+        "categories": true,
+        "mutate": true,
+        "comments": true
+    },
+    "cache": {
+        "version": "0.1.7-1",
+        "ttlByOperation": {
+            "songs": 86400,
+            "detail": 21600,
+            "trackPage": 21600,
+            "artistAlbums": 21600,
+            "userPlaylists": 60,
+            "likedIDs": 60,
+            "likedSongs": 60,
+            "likedAlbums": 60,
+            "account": 1800,
+            "discover": 900,
+            "categories": 900,
+            "search": 900,
+            "suggest": 900
+        },
+        "diskOperations": [
+            "songs",
+            "detail",
+            "trackPage",
+            "artistAlbums",
+            "discover",
+            "categories",
+            "search"
+        ],
+        "disk": "guest",
+        "maxEntries": 256,
+        "invalidateOn": [
+            "login",
+            "logout",
+            "mutation"
+        ]
+    },
+    "sbom": "sbom.cdx.json",
+    "upstream": [
+        {
+            "repository": "https://github.com/amqsy/mygo-music-bodian",
+            "license": "MIT"
+        },
+        {
+            "repository": "https://github.com/MxIris-LyricsX-Project/LyricsKit",
+            "commit": "bb255842eb8fe48880e15c23c0a7704599dd3504",
+            "license": "MPL-2.0"
+        }
+    ]
+}

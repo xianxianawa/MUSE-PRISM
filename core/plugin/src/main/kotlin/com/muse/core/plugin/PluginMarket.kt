@@ -187,16 +187,18 @@ class PluginMarket @Inject constructor(
 
     companion object {
         /**
-         * 默认市场地址：Rhine 插件市场（Rhine-Music-Database/Rhine-Plugin-Market，GitHub 上的
-         * MikeQu223/Rhine-Plugin-Market 会跳转到同一仓库）。索引条目只有 `files` 清单、
-         * 没有 `package` 附件，走 [installFromFiles] 逐个下载拼包。
+         * 默认市场地址：MUSE 自建插件市场（本仓库 `market/index.json`）。
+         * 内容：MUSE 官方插件（塞壬唱片 msr / QQ 音乐 qqmusic；netease、kugou 同 id 由 Rhine 更高版本覆盖）
+         * + Rhine 插件市场 MIT 插件的镜像（netease / qq / kugou / bodian / bilibili / rymusic）。
+         * 每个条目带 `package` 附件，整体下载 + sha256 校验；兼容性预筛读 `market/plugins/<id>/manifest.json`。
          */
-        const val DEFAULT_INDEX_URL = "https://raw.githubusercontent.com/Rhine-Music-Database/Rhine-Plugin-Market/main/index.json"
-        /** GitHub raw 不可达时的 jsDelivr 镜像（gh 路径与仓库目录一致，相对路径解析仍有效；按实测速度排序） */
+        const val DEFAULT_INDEX_URL = "https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index.json"
+        /** GitHub raw 不可达时的 jsDelivr 镜像（gh 路径与仓库目录一致）；最后兜底回 Rhine 官方市场 */
         val MIRROR_INDEX_URLS = listOf(
+            "https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index.json",
+            "https://testingcf.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index.json",
+            "https://fastly.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index.json",
             "https://gcore.jsdelivr.net/gh/Rhine-Music-Database/Rhine-Plugin-Market@main/index.json",
-            "https://testingcf.jsdelivr.net/gh/Rhine-Music-Database/Rhine-Plugin-Market@main/index.json",
-            "https://fastly.jsdelivr.net/gh/Rhine-Music-Database/Rhine-Plugin-Market@main/index.json",
         )
         private const val TIMEOUT_MS = 15_000
         /** 预取 manifest 的超时：失败只影响预筛结论（按钮照常可点，点下去仍走安装器的完整校验） */

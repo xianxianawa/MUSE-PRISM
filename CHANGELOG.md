@@ -2,6 +2,16 @@
 
 本文件记录 MUSE·PRISM 各版本的用户可见变化。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.1.1] - 2026-12-30
+
+### Added
+- **官方插件随 APK 分发**：塞壬唱片 / 网易云音乐 / QQ 音乐 / 酷狗音乐 四个官方插件打进 APK（`app/src/main/assets/bundled-plugins/`），首次启动自动安装，分享 APK 给他人装上即可直接使用在线音源，无需再手动导入 `.museplugin`。
+- 内置插件只在「未安装或内置版本更高」时安装；用户已从市场更新到更高版本的不覆盖，「已禁用」状态保留。
+- **MUSE 自建插件市场**：本仓库新增 `market/`（`scripts/build-muse-market.mjs` 生成），App 默认市场改为指向它；包含 MUSE 官方插件（塞壬唱片 / QQ 音乐 MUSE 版）与 Rhine 插件市场 6 个 MIT 插件的镜像（网易云 2.1.9 / QQ 2.1.0 / 酷狗 2.1.1 / 波点 0.1.8 / 哔哩哔哩 1.9.1 / B站&YouTube 0.5.4），逐个文件按 sha256/size 校验、保留原许可声明。市场地址仍可自定义改回 Rhine 官方市场。
+
+### Fixed
+- 修复新安装后缺少塞壬唱片 / 网易云 / QQ 音乐 / 酷狗音源的问题（v0.1.0 需手动导入插件包）。
+
 ## [Unreleased]
 
 ### Added

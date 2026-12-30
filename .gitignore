@@ -53,5 +53,5 @@ node_modules/
 **/.test-credentials.json
 **/.staging-plugin.json
 
-# 本地市场构建产物（scripts/build-market.mjs 生成；默认市场是 Rhine 插件市场）
-market/
+# 注：market/ 是 MUSE 自建插件市场（scripts/build-muse-market.mjs 生成），会随仓库公开，
+# 不再忽略；App 默认市场指向本仓库 market/index.json。

@@ -25,8 +25,8 @@ android {
         applicationId = "com.muse.android"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         vectorDrawables { useSupportLibrary = true }
 
         // 只打 arm64-v8a（ADR-013 用户确认）。模拟器调试用 -Pmuse.emulator 加 x86_64（APK +60MB）
