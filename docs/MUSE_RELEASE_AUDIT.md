@@ -662,5 +662,108 @@ GitHub Release `v0.1.2`（替代 v0.1.1 并撤回 v0.1.1）；手机覆盖升级
 - 真机锁屏（PIN）后未继续操作：① 新建收藏夹成功路径的端到端（B 站 `/x/v3/fav/folder/add` 已由离线 mock + 插件代码确认，UI 未登录失败路径已验证，实际建文件夹 + 收藏只验证到「添加收藏夹」成功，未完成真机新建）；② 其余平台（网易云 / QQ / 酷狗 / 波点）登录态下的收藏夹写入 / 新建、平台喜欢状态点亮未逐一真机实测（共用同一 Rhine mutate 契约，离线 mock 已覆盖映射；QQ/酷狗/波点在真机未安装登录）。
 - B 站部分收藏夹里个别视频本身可能受限（失效 / 付费 / 地区 / 非音乐稿件）：现在会明确提示或跳过，不会卡住整列；若用户遇到具体歌曲仍失败，需要该歌的报错信息进一步判断是否插件 CDN/风控问题。
 - 播放列表的「下一首」标注按显示计划计算；若计划中某首在后台解析失败被跳过，实际下一首可能与标注差一位（当前曲播放不受影响）。
-- App 内更新 E2E（旧版本 → 检查更新 → 下载 → 系统安装）在发布后于模拟器用低版本测试包验证；真机未重复走安装确认（避免干扰手机使用）。
-- 开屏动画与过渡按用户要求保持原样，仍使用原 MUSE PRISM 光环字标；应用名 / 桌面图标 / 界面品牌已改为 PRISM。
+  - App 内更新 E2E（旧版本 → 检查更新 → 下载 → 系统安装）在发布后于模拟器用低版本测试包验证；真机未重复走安装确认（避免干扰手机使用）。
+  - 开屏动画与过渡按用户要求保持原样，仍使用原 MUSE PRISM 光环字标；应用名 / 桌面图标 / 界面品牌已改为 PRISM。
+
+---
+
+## 20. 阶段十七 v0.2.1：B 站分 P 视频修复、App 内更新 E2E 与全音源复测（2026-12-30）
+
+> 本节同时补充 / 修正 §19 中当时未完成的项：新建收藏夹真机成功路径（MUSETest3）、App 内更新全流程 E2E、网易云 / 酷狗 / 波点未登录收藏提示、QQ / 酷狗 / 波点 / 塞壬跨音源复测。收藏弹层平台文案与波点空列表提示的补丁见 §21（v0.2.2）。
+
+### 20.1 用户反馈与根因
+
+| 反馈 | 根因 | 修复 |
+|---|---|---|
+| 「哔哩哔哩有分P的长视频就不行啊，播放不起来，他只会播放第一P」 | `bilibili 1.9.3` 的 `playback()` 固定取 `data.pages[0].cid`；收藏夹 / 我喜欢的音乐又把一个多 P 视频当成一首歌（`trackFromFav` 只生成一个 track），所以多 P 视频永远只播 P1。真机「攻略」收藏夹视频 `aid=490374474 / BV1pN411q7wH`，`view` 返回 30 个 `pages`、总时长 15647s（P1 仅 41s），旧版只播 41s 的 P1 | `bilibili 1.9.4`：收藏夹 / 我喜欢的音乐按收藏接口自带的 `page`（分 P 数，不额外请求 view）展开为 P1..Pn。P1 沿用 `aid`，P2+ 用 `aid_pN`（不含冒号）；播放按 `pages[p-1].cid`；收藏夹详情曲目数按展开后数量；歌词 / 红心 / 收藏 / 加入收藏夹按原视频 aid 处理；上限 100 P |
+| 真机收藏夹「新建」弹窗键盘挡住按钮 | 居中固定位置的 BaDialog 不随 IME 上移 | 自绘 `Dialog(decorFitsSystemWindows=false)` + `fillMaxSize().imePadding()`，整张卡随键盘上移、按钮可见；IME 完成键也可提交（`CollectSheet.kt` 的 `CreateFolderDialog`） |
+
+### 20.2 插件、市场与构建
+
+- 新插件包 `market-overrides/bilibili-1.9.4.museplugin`：**35,847 B**，SHA-256 `35205d565df1c211b9ba23abce6d0090454857740710adfcd6813f1215fd458a`；包内 `plugin.cjs` 114,804 B（SHA-256 `879b5ea3…`），`node --check` 通过；入口版本 1.9.4 写入 manifest；补丁 `market-overrides/bilibili-1.9.4-multipart.patch`（9,425 B，相对 1.9.3 的增量）；生成脚本 `.build-logs/apply-bilibili-194.py` 可重建。
+- 分 P 实现要点：`PART_SEP='_p'`、`MAX_PARTS=100`、`partBaseId/partNumber/partVideoId/expandPartTracks`；收藏夹 / `likedSongs` 按 `media.page` 展开（P2+ `duration=0`、标题加 ` · Pn`）；`favoriteDetail` 的 `entity.trackCount` 用展开后的曲目数；`playback` 按 `rawPartId` 选 `pages[page-1].cid`；`likedState` / `/like` / `/playlist/tracks` 用 `partBaseId`；`lyrics` 选对应 P 的 cid；`mv/mvVersions/wiki/detail/songs` 容忍 `_pN` 后缀。
+- 市场：`scripts/build-muse-market.mjs` `INDEX_VERSION 4 → 5`；`PluginMarket.kt` 默认 / 镜像地址改为 `index-v5.json`。重建后 `market/index-v5.json` 校验全部 MATCH：msr 1.0.1（6,918 B / `3be53059…`）、netease 2.1.10（3,198,253 B / `e7a9cedf…`）、qq 2.1.1（715,349 B / `365faad8…`）、kugou 2.1.2（317,015 B / `1228ea1f…`）、bodian 0.1.9（30,120 B / `6990ea7d…`）、bilibili 1.9.4（35,847 B / `35205d56…`）、rymusic 0.5.4（558,276 B / `17db6e4b…`）。旧 `index-v4.json` 与 bilibili 1.9.3 包保留给旧客户端；旧 `bilibili-1.9.3.museplugin` 已从 `market-overrides/` 移除。
+- 线上验证：raw / gcore 的 `index-v5.json` 均可读且为 7 个插件（bilibili@1.9.4）；`update.json` 与 Release 资产对齐。
+- 文档：README / CHANGELOG / THIRD_PARTY_NOTICES / `docs/MUSE_THIRD_PARTY_AUDIT.md` / `market-overrides/README.md` 同步到 1.9.4、index-v5、0.2.1。
+- 构建：`gradlew test :app:assembleRelease` 全过；v0.2.1 APK **54,839,211 B**，SHA-256 `C036807407896DC25BFC757E2FBE73C0813714656C65E2CDCFC1AE2AF41BB4D2`，`versionCode 6 / versionName 0.2.1`，`CN=MUSE-PRISM` 签名（证书 SHA-256 `fd7963ac…`）。
+
+### 20.3 真机验证（`FMBUDIXSHIPVEU95`，v0.2.1 → v0.2.2）
+
+| 项 | 结果 |
+|---|---|
+| 攻略收藏夹分 P 展开 | 「我的歌单」里攻略卡片 `B 站收藏夹 · 1 首`（按原视频数）→ 详情显示 **30 首 / TRACKS · 30**，曲目为 `… · P1`、`… · P2`、`… · P3`…；P1 时长显示总时长 `260:47`、P2+ 显示无时长占位（已知限制，见 §20.6） |
+| 按所选 P 播放 | 点 P2 → `media_session: state=PLAYING(3), position=9018ms, buffered=61546ms`，`description=【原神宝箱全收集】… · P2`；随后点 P1 → `0:14 / 0:40`（实际按 P1 cid 的 41s），`description=… · P1`，第 2 次恢复后仍可播（日志 `loaded bilibili 1.9.4`，`restored 1 items from playlist(1), index=0, anchor=0, pos=40156ms`） |
+| 新建收藏夹（真机成功路径） | 自绘 `imePadding` 弹窗输入 `MUSETest3` 时，软键盘弹出后按钮仍在可见区（y=936–992）；点「新建并收藏」→ 弹层关闭；重开弹层出现 `MUSETest3 / B 站收藏夹 · 1 首`，重开我的歌单也显示 `MUSETest3 · 1 首`，说明 `createPlaylist + addToPlaylist` 真机成功 |
+| 收藏夹列表与写入 | 默认收藏夹 244 → 点收藏 → 重开 **245 首**（写入成功）；列表：默认收藏夹 245、MUSETest3 1、攻略 1、区 4、1 3（v0.2.2 复测仍为 245/1/1/4/3） |
+| 其它收藏夹播放 | 「1」3 首：恢复播放正常；「区」第 1 首（枪声音乐）正常起播；「攻略」长视频 P1/P2 正常播放；未再出现整列卡住；个别受限视频会提示 / 跳过 |
+| 红心与平台喜欢 | 播放《破晓》/《为什么知道我喜欢你后就不跟我说话了》时按钮 content-desc 为「取消收藏」（B 站任一收藏夹包含即 subscribed）；点红心本机 + 平台同步（B 站 `likedState` 语义：取消只删默认收藏夹） |
+| 收藏弹层平台文案（v0.2.2） | 播放攻略 P1 时打开：`哔哩哔哩音乐 · 收藏会同步到平台账号（B 站即收藏夹）`，收藏夹列表正常。切换到网易云：`网易云音乐 · 收藏会同步到平台账号（平台自建歌单）`；波点（模拟器）：`波点音乐 · 收藏会同步到平台账号（平台自建歌单）` |
+| 登录态保留 | 覆盖安装 v0.2.1 / v0.2.2 后 B 站仍「已登录 · 羨顔」，bilibili 1.9.4；真机账户测试痕迹：默认收藏夹新增《破晓》1 首、新建 `MUSETest3`（1 首，《为什么知道我喜欢你后就不跟我说话了》）——可在 B 站 App 删除 |
+
+### 20.4 模拟器 App 内更新 E2E（`emulator-5554`，v0.2.0 → v0.2.1）
+
+| 步骤 | 结果 |
+|---|---|
+| 准备 | 模拟器装 v0.2.0（versionCode 5）；直连 GitHub 下载约 10–20 KB/s（2 分钟仅 1 MB）。给模拟器设 `settings put global http_proxy 10.0.2.2:7890`（宿主机代理 127.0.0.1:7890，实测 ~8.8 MB/s），强杀重启 App 让现有连接走代理 |
+| 检查更新 | 设置 → 应用更新：「当前 v0.2.0」→ 检查更新 → `发现新版本 v0.2.1` + Release notes |
+| 下载与授权 | 点「下载并安装」→ 秒级下载并校验 → 自动跳系统「允许安装未知应用」（页面显示 PRISM 0.2.0）→ 点开关 `Allow from this source`（`appops: REQUEST_INSTALL_PACKAGES: allow`）→ 返回 App → 自动拉起系统安装器 `Do you want to update this app?` |
+| 安装结果 | 点「Update」→ `App installed.`；`dumpsys package` → `versionCode=6 / versionName=0.2.1`；「Open」进入 App |
+| 数据保留 | 6 个插件加载（bilibili 1.9.3、bodian 0.1.9、kugou 2.1.2、msr 1.0.1、netease 2.1.10、qq 2.1.1）；网易云会话恢复 `restored 3 items from playlist(28), index=2, anchor=27, pos=127585ms`；当前曲《无法拥有的人要好好道别》与进度保留 |
+| 更新卡片 | 再点检查更新 → `当前 v0.2.1`、`已是最新 / 当前已是最新版本 v0.2.1` |
+| 插件市场更新 | 模拟器市场加载 `index-v5.json`（已载 6 个插件）→ bilibili 卡片出现「更新」（已安装 1.9.3 / 市场 1.9.4）→ 点击更新 → 安装列表显示 `bilibili / 1.9.4`，日志 `loaded bilibili 1.9.4`；市场刷新后为 index-v5 |
+| v0.2.2 | 两台设备 v0.2.2 用 `adb install -r` 安装（versionCode 7 / versionName 0.2.2）；v0.2.2 未重复走 App 内更新 E2E（与 v0.2.1 同一机制，Release + raw `update.json` 已核对；v0.2.2 的检查更新在 v0.2.1 上已验证可用） |
+
+### 20.5 跨音源复测（v0.2.1 / v0.2.2）
+
+测试目标：同一套 App 级修复（整张歌单播放列表、红心 / 收藏、最近播放按平台过滤、会话恢复、未登录提示）在其它音源模块对齐。测试账号均未登录（仅 B 站真机已登录），因此登录态写入类仅 B 站 + 离线 mock 验证。
+
+| 模块 | 设备 / 版本 | 结果 |
+|---|---|---|
+| 网易云音乐 | 模拟器（§19，v0.2.0）+ 真机 v0.2.1/v0.2.2 | 发现页 7 个栏目；推荐歌单《耳机里的乐队…》28 首 → 播放全部 → `PLAYING《世界的理想》` → 自动续播《美好的事可不可以發生在我身上》；播放列表 **共 28 首**；最近播放 `RECENT · 网易云音乐 · 2`（只显示网易云）；未登录部分曲目为 30 秒试听（《永远都会在》总时长显示 0:30，播完自动下一首，属平台限制）；红心点击写本机并提示平台同步失败（平台 likeSong 要求登录）；收藏弹层 v0.2.2 显示「（平台自建歌单）」+「请先登录「网易云音乐」后再收藏」；未登录 likedState 返回 400 仅记录日志不影响播放 |
+| QQ 音乐 | 模拟器 v0.2.1 | 搜索 `believer` 返回 50 首（Believer / Imagine Dragons 等）；点播 → 明确报错「QQ 当前未登录，请用 QQ 或微信扫码登录后重试」；QQ 匿名不能播放，故歌单 / 最近 / 红心 / 恢复不适用（平台要求 QQ/微信扫码登录） |
+| 酷狗音乐 | 模拟器 v0.2.1 | 搜索 50 首；热门曲目（Believer 前两条等）匿名提示「酷狗未返回可播放地址：可能需要登录账号或开通 VIP 会员，或该歌曲暂无版权」；第 3 首 One Voice Children's Choir《Believer》正常起播（`PLAYING`，3:30）；八音盒歌单《嘘，龙猫睡着了》正常起播；收藏夹歌单《欧美抖腿系列》详情 109 首；八音盒歌单 29 首 → **共 29 首**（已解析 4 + 待加载）；红心：本机收藏点亮，平台 likeSong 401「请先登录酷狗音乐」→ 同步失败提示；收藏弹层显示「请先登录「酷狗音乐」后再收藏」，新建提交返回 401 且弹窗内展示同一提示；发现页每日推荐 401 有错误提示；最近播放 `RECENT · 酷狗音乐 · 1`；重启日志 `restored 1 items from queue(1), index=0, anchor=0, pos=148487ms`，点播放继续 `PLAYING pos=154647ms` |
+| 波点音乐 | 模拟器 v0.2.1 → v0.2.2 | 搜索 `believer` 30 首，前两条需 VIP（「这首歌需要登录或开通 VIP 会员后播放」）；改搜 `piano` 第 1 首《Piano》nøave 正常起播（`PLAYING`，3:14）；发现「潮趣日推」30 首 → 播放全部《小半》陈粒起播；播放列表 **共 30 首**；最近播放 `RECENT · 波点音乐 · 1`；重启 `restored 1 items from queue(1), index=0, pos=55048ms`；红心本机收藏 + likeSong「请先登录波点音乐」提示；v0.2.1 发现未登录收藏弹层误显示「还没有收藏夹」→ v0.2.2 修复为「请先登录「波点音乐」后再收藏」 |
+| 塞壬唱片 | 模拟器 v0.2.1 | 发现页「最新专辑 / 全部专辑」；专辑《December Will Shine》2 首 → 播放全部起播（`PLAYING`，3:45）；播放列表 **共 2 首**；最近播放 `RECENT · 塞壬唱片 · 1`；重启 `restored 2 items from playlist(2), index=0, anchor=0, pos=31500ms`；无「收藏到收藏夹」入口（该平台不支持收藏夹，符合预期） |
+| 哔哩哔哩音乐 | 真机登录态 | 见 §20.3：30 P 展开、P1/P2 播放、播放列表、收藏夹新建 / 加入、红心、恢复均通过 |
+
+### 20.6 已知限制与测试痕迹
+
+- B 站分 P：`P1` 在列表的时长仍是收藏接口给的原视频总时长（攻略显示 260:47），P2+ 显示 `--:--`；播放页按实际音频时长显示（P1 0:41）。搜索结果中的多 P 视频仍以 P1 进入（可收藏后在收藏夹选 P）。上限 100 P。未为分 P 额外请求 view（避免加重风控）。
+- B 站 `likedState` 语义：任一收藏夹包含即视为已喜欢；点红心取消时只删默认收藏夹（已知小语义差异）。B 站收藏夹里个别视频可能受限：明确提示或跳过。
+- 未登录限制（平台行为，不是 App 缺陷）：QQ 匿名不能播；酷狗匿名仅部分曲目可播（审计约 61%），VIP 曲目提示需登录 / 会员；波点部分曲目要求登录 / VIP；网易云未登录部分曲目仅 30 秒试听；网易云未登录 likedState 400。App 均有提示或正常回退。
+- 登录态收藏夹写入 / 新建：仅 B 站真机 E2E 通过（新建 MUSETest3 + 加入默认收藏夹）；网易云 / QQ / 酷狗 / 波点登录态路径共用同一 Rhine mutate 契约，离线 mock 覆盖映射，但未在真机登录态复测。未登录失败路径均已验证（酷狗 401、波点 / 网易云提示、B 站已登录）。
+- 酷狗「播放全部」遇到第一首就是 VIP 时按设计不静默跳歌（用户点击的那首播不了会明确提示 VIP / 登录）；可点歌单里其他可播曲目，播放列表仍显示整张。测试的《欧美抖腿系列》第一首及第 12 首均不可匿名播。
+- App 内更新 E2E 在模拟器由 v0.2.0 → v0.2.1 走通；v0.2.2 用 `adb install -r` 验证，未再走一次 App 内更新。发布时观察到 gcore/jsDelivr 的 `update.json` 缓存仍指向旧版（0.2.0），raw 与 GitHub API 已经是 0.2.2；App 检查更新优先 GitHub API，失败才回退清单镜像。若遇镜像缓存延迟，稍后重试或手动下载。
+- 手机 B 站测试痕迹：默认收藏夹新增《破晓》1 首、新建收藏夹 `MUSETest3`（1 首）；可在 B 站 App 删除。未修改其他收藏夹。
+- 开屏动画与过渡保持原样（仍为 MUSE PRISM 光环字标）；应用名 / 图标 / 界面品牌为 PRISM。
+
+## 21. 阶段十八 v0.2.2：收藏弹层平台文案与未登录提示（2026-12-30）
+
+### 21.1 用户反馈
+
+> 「为什么在别的平台的收藏到收藏夹里面会显示 B 站即收藏夹」/「我说的 B 站即收藏夹，指的是为什么每个平台点开收藏后都会有这些字」
+
+根因：`CollectSheet` 副标题是 v0.2.0 写死的固定字符串 `"${platformName} · 收藏会同步到平台账号（B 站即收藏夹）"`，对所有音源都显示「B 站即收藏夹」。同时跨模块复测发现波点未登录时 `userPlaylists` 返回空列表而非报错，弹层落入「还没有收藏夹」分支，误导用户。
+
+### 21.2 修复
+
+- `CollectUiState` 新增 `platformId`；`CollectSheet` 副标题按音源拼接：`platformId == "bilibili"` → 「（B 站即收藏夹）」，其它（网易云 / QQ / 酷狗 / 波点）→ 「（平台自建歌单）」。
+- `CollectViewModel.open()`：`userPlaylists()` 返回空且无 notice 时，再调用 `provider.isLoggedIn()`；未登录则 `error = "请先登录「${platformName}」后再收藏"`；登录了确实没有收藏夹才显示「还没有收藏夹」。
+- 版本 `0.2.2` / `versionCode 7`；其余代码同 v0.2.1。
+
+### 21.3 验证（v0.2.2，versionCode 7）
+
+| 设备 | 项 | 结果 |
+|---|---|---|
+| 模拟器 | 波点未登录收藏弹层 | `波点音乐 · 收藏会同步到平台账号（平台自建歌单）`；`请先登录「波点音乐」后再收藏`（`.build-logs/emu-b26.xml`）；此前 v0.2.1 为「还没有收藏夹」 |
+| 真机 | 网易云未登录收藏弹层 | `网易云音乐 · 收藏会同步到平台账号（平台自建歌单）`；`请先登录「网易云音乐」后再收藏`（`.build-logs/phone-col4.png`） |
+| 真机 | B 站登录态收藏弹层 | `哔哩哔哩音乐 · 收藏会同步到平台账号（B 站即收藏夹）`；收藏夹列表默认 245 / MUSETest3 1 / 攻略 1 / 区 4 / 1 3（`.build-logs/phone-col5.xml`）；同时攻略 P1 正常播放（0:14 / 0:40，`.build-logs/phone-b5.png`） |
+| 真机 / 模拟器 | 安装与版本 | `adb install -r` 成功；`versionName=0.2.2 / versionCode 7`；手机 B 站登录保留、插件 bilibili 1.9.4；模拟器 6 插件（bilibili 1.9.4）保留 |
+
+### 21.4 构建、发布与备份
+
+- `gradlew test :app:assembleRelease` 全过；APK **54,839,211 B**，SHA-256 `B81BE304A85C11568BE574A62667B5984EC03B94186429D003C0205DA7E1A8AF`；`CN=MUSE-PRISM`（证书 SHA-256 `fd7963ac…`）；`versionCode 7 / 0.2.2`。
+- 发布提交：`839e45b fix: v0.2.2——收藏弹层按平台显示文案；波点/QQ 未登录补登录提示`（代码 + update.json + CHANGELOG）。
+- Release：<https://github.com/xianxianawa/MUSE-PRISM/releases/tag/v0.2.2>（Latest）；资产 `PRISM-v0.2.2.apk`（54,839,211 B / digest `sha256:b81be304…`）、`SHA256SUMS.txt`；v0.2.1 已撤回（只保留最新）；`v0.2.1` 的提交与插件仍保留在 git 历史与 `market/index-v5.json`。
+- `update.json` 已更新为 0.2.2 / v0.2.2 / `PRISM-v0.2.2.apk` / size 54839211 / sha `b81be304…`；GitHub raw 已核对为 0.2.2；Release 资产 HEAD 200、长度一致。
+- 三处备份（桌面 `MUSE-PRISM-全部备份-20261230` + zip、`OneDrive\文档\MUSE-PRISM-备份`、`D:\MUSE-PRISM-备份`）更新为 v0.2.2：APK / mapping / release notes / SHA256SUMS、最新 git bundle（main + master 完整历史）、v0.2.2 文档（含本审计）、六个插件修复包与补丁、关键验证截图；详见各备份内 `备份说明.txt` 与 `SHA256SUMS-备份.txt`。
