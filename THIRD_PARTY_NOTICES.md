@@ -104,7 +104,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 - 经 `@neteasecloudmusicapienhanced/unblockmusic-utils` 0.4.6 传递引入，由 `@neteasecloudmusicapienhanced/api` 4.41.1 内置
 
 **LGPL-3.0 合规说明**：
-- 本组件以**独立 `.museplugin` 插件**形式分发与安装：其中 MUSE 网易云插件（2.0.0）随 APK 的 `assets/bundled-plugins/` 提供，首次启动解包到应用私有插件目录；用户可随时通过插件市场、本地导入或卸载来替换 / 移除该插件，无需修改 APK（市场里的 mirror 版 `netease 2.1.9` 同样保留 `UnblockNeteaseMusic-COPYING*` 等声明）
+- 本组件以**独立 `.museplugin` 插件**形式分发与按需安装：插件不随 APK 内置，用户通过插件市场（本仓库 `market/`）或本地导入安装到应用私有插件目录，可随时替换 / 卸载，无需修改 APK；市场里的 `netease 2.1.9` 包内保留 `UnblockNeteaseMusic-COPYING*` 等声明，MUSE 旧版 `plugins/netease` 源码与构建脚本也在本仓库可自行打包
 - 插件完整源码、`pnpm-lock.yaml` 与 `build.mjs` 均在本仓库 `plugins/netease/`，任何人可执行 `pnpm install && node scripts/build-plugin.mjs plugins/netease` 重新打包，以满足 LGPL 对「允许重新链接修改后版本」的要求
 - `plugin.cjs` 内保留了 LGPL banner 与版权声明
 - 许可证全文：https://www.gnu.org/licenses/lgpl-3.0.html
@@ -113,7 +113,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 
 ## Rhine 插件市场镜像（`market/packages/`，MIT）
 
-App 默认插件市场（本仓库 `market/`）镜像了 [Rhine-Music-Database/Rhine-Plugin-Market](https://github.com/Rhine-Music-Database/Rhine-Plugin-Market) 的以下 MIT 插件（`scripts/build-muse-market.mjs` 按 manifest 的 sha256/size 逐文件校验后重新打包，包内原始 `LICENSE` / `THIRD-PARTY-NOTICES.md` / `sbom.cdx.json` / `COPYING*` 声明文件均保留，版权归各作者）：
+App 默认插件市场（本仓库 `market/`）镜像了 [Rhine-Music-Database/Rhine-Plugin-Market](https://github.com/Rhine-Music-Database/Rhine-Plugin-Market) 的以下 MIT 插件（`scripts/build-muse-market.mjs` 按 manifest 的 sha256/size 逐文件校验后重新打包，包内原始 `LICENSE` / `THIRD-PARTY-NOTICES.md` / `sbom.cdx.json` / `COPYING*` 声明文件均保留，版权归各作者）。**插件不随 APK 内置**，由用户在插件市场按需安装：
 
 | 插件包 | 版本 | 发布者（manifest） | 许可证 |
 |---|---|---|---|

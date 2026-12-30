@@ -10,7 +10,7 @@
 //      的 sha256/size 逐个校验后重新打包成 .museplugin，镜像进自己的市场。
 //   同一 id 取版本更高的一方（Rhine 的 netease 2.1.9 / kugou 2.1.1 覆盖 MUSE 的 2.0.0 / 1.1.1；
 //   MUSE 独有只保留塞壬唱片 msr。QQ 音乐统一用 Rhine 的 qq 2.1.0，MUSE 旧版 qqmusic 不再上架/内置）。
-//   6. 同步随 APK 内置插件：msr（我们自己的）+ Rhine 里 Android 可用的 5 个（netease/qq/kugou/bodian/bilibili）。
+//   注：插件不随 APK 自动安装——App 默认只有本地音乐，所有在线音源都由用户在本市场按需安装。
 //
 // 产物：
 //   market/index.json
@@ -318,26 +318,17 @@ const plugins = [...merged.values()]
     .map(({ _source, ...entry }) => entry);
 
 const index = { schemaVersion: 1, plugins };
-writeFileSync(join(outDir, 'index.json'), JSON.stringify(index, null, 4) + '\n');
-
-// =====================================================================
-// 5. 同步随 APK 内置的插件包（塞壬 = 我们自己的；其余直接拿 Rhine 的较新版本）
-// =====================================================================
-const BUNDLED_IDS = ['msr', 'netease', 'qq', 'kugou', 'bodian', 'bilibili'];
-const bundledDir = join(root, 'app', 'src', 'main', 'assets', 'bundled-plugins');
-if (existsSync(bundledDir)) rmSync(bundledDir, { recursive: true });
-mkdirSync(bundledDir, { recursive: true });
-for (const id of BUNDLED_IDS) {
-    const p = plugins.find((x) => x.id === id);
-    if (!p) { console.warn(`  [BUNDLED] 缺少 ${id}，跳过`); continue; }
-    copyFileSync(join(outDir, p.package.url), join(bundledDir, `${id}-${p.version}.museplugin`));
-    console.log(`  [BUNDLED] ${id.padEnd(9)} ${String(p.version).padEnd(7)} ${p.name}  ← 打进入 APK`);
-}
+const indexText = JSON.stringify(index, null, 4) + '\n';
+writeFileSync(join(outDir, 'index.json'), indexText);
+// 版本化索引：jsDelivr 对 @main 分支有缓存（旧内容可能保留数小时），App 默认读这个带版本号的文件名；
+// 以后市场内容有变化时递增 INDEX_VERSION 并同步改 App 的 PluginMarket.DEFAULT_INDEX_URL。
+const INDEX_VERSION = 2;
+writeFileSync(join(outDir, `index-v${INDEX_VERSION}.json`), indexText);
 
 writeFileSync(join(outDir, 'README.md'),
     '# MUSE 自建插件市场\n\n' +
-    '此目录由 `scripts/build-muse-market.mjs` 生成，App 默认市场指向本目录（GitHub raw / jsDelivr 镜像）。\n\n' +
-    '- `index.json`：插件索引（MUSE 官方插件 + Rhine 插件市场 MIT 插件的镜像）\n' +
+    '此目录由 `scripts/build-muse-market.mjs` 生成，App 默认市场指向本目录（jsDelivr 镜像为主、raw 为备）。\n\n' +
+    '- `index-v2.json`：App 当前默认读取的版本化索引（避开 jsDelivr @main 旧缓存）；`index.json` 保留为通用入口\n' +
     '- `packages/*.museplugin`：可直接安装的插件包（ZIP，含 manifest 与文件 sha256 清单）\n' +
     '- `plugins/<id>/manifest.json`：兼容性预筛用\n\n' +
     '来源：\n' +
@@ -345,7 +336,7 @@ writeFileSync(join(outDir, 'README.md'),
     '- Rhine 插件市场（[Rhine-Music-Database/Rhine-Plugin-Market](https://github.com/Rhine-Music-Database/Rhine-Plugin-Market)，MIT）：\n' +
     '  netease 2.1.9 / qq 2.1.0 / kugou 2.1.1 / bodian 0.1.8 / bilibili 1.9.1 / rymusic 0.5.4\n' +
     '  逐个文件按 manifest 的 sha256/size 校验后原样重新打包；包内 LICENSE / THIRD-PARTY-NOTICES / sbom 等声明文件保留。\n\n' +
-    '随 APK 内置（`app/src/main/assets/bundled-plugins/`）：msr + Rhine 的 netease / qq / kugou / bodian / bilibili（共 6 个，rymusic 仅桌面平台不内置）。\n\n' +
+    '插件不随 APK 内置：App 默认只有本地音乐，在线音源由用户在本市场按需安装（Android 可见 6 个，rymusic 仅桌面平台自动隐藏）。\n\n' +
     '重新生成：\n\n```bash\nnode scripts/build-muse-market.mjs\n# 国内网络：NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7890 node scripts/build-muse-market.mjs\n```\n');
 
 console.log(`\nmarket/index.json  ${plugins.length} 个插件 → ${outDir}`);
