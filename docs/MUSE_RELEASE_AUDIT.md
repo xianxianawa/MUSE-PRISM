@@ -453,3 +453,52 @@ QQ / 酷狗歌手页 · QQ / 酷狗歌曲详情（op 名错配）· QQ / 酷狗�
 | 测试凭据清理 | 删除工作区 `plugins/netease/.test-credentials.json`、`plugins/kugou/.test-credentials.json`（均为 gitignore 文件，未入库）；仍建议用户在平台侧退出测试设备登录 |
 | 真机切换签名 | 卸载旧 debug 签名版 → 安装 GitHub Release 的正式签名 APK（`firstInstallTime` 16:25:37；签名 `82421ad8…`，旧签名 `ff8a0453…`）；Android 16 启动正常，插件市场可加载；旧版已装插件与登录态随卸载清空，需重新安装插件、重新扫码登录 |
 | 手机权限 | 已通过 adb 授予 `READ_MEDIA_AUDIO` / `POST_NOTIFICATIONS` |
+
+---
+
+## 16. 阶段十三 v0.1.1：内置音源 + 自建市场 + 红心收藏（2026-12-30）
+
+### 16.1 插件分发：拿 Rhine 现成的 + 我们自己的塞壬
+
+原则（用户确认）：Rhine 仓库里好用的插件直接拿来用，MUSE 只保留自己额外做的塞壬唱片；同名旧插件全部去掉。
+
+| 项 | 结果 |
+|---|---|
+| 随 APK 内置（`app/src/main/assets/bundled-plugins/`） | `msr 1.0.0`（塞壬，我们自己的）+ Rhine 的 `netease 2.1.9` / `qq 2.1.0` / `kugou 2.1.1` / `bodian 0.1.8` / `bilibili 1.9.1`，共 6 个；首次启动 `BundledPluginInstaller` 自动安装（仅未装或版本更高时，保留禁用状态） |
+| 移除 | MUSE 旧版 `qqmusic 1.1.0`（造成两个「QQ 音乐」）、MUSE 旧版 `netease 2.0.0` / `kugou 1.1.1`（被 Rhine 较新版本替代）不再内置/上架；源码保留在 `plugins/` 作参考 |
+| 自建市场（`market/`，随仓库公开） | `scripts/build-muse-market.mjs` 生成：索引 7 条（msr + Rhine 6 个 MIT 插件，逐个文件按 manifest sha256/size 校验后重打包，包内 LICENSE / THIRD-PARTY-NOTICES / sbom / COPYING 保留）；Android 上自动隐藏仅桌面平台的 rymusic → 市场显示 6 个 |
+| 默认市场 | 改为本仓库 `market/index.json`：`gcore.jsdelivr.net`（默认）→ testingcf / fastly → GitHub raw → 最后兜底 Rhine 官方市场；市场地址仍可自定义 |
+| 去重 | 删除 1 个已装包不会自动清理旧插件的问题：旧 `qqmusic` 已不在内置/市场，新装不会出现两个 QQ 音乐；老设备可手动卸载 `qqmusic` |
+| 验证（模拟器干净安装） | 自动安装 6 个：bilibili 1.9.1 / bodian 0.1.8 / kugou 2.1.1 / msr 1.0.0 / netease 2.1.9 / qq 2.1.0；worker 加载 6 个；来源页 PLATFORMS / 7（6 插件 + 本地）；市场「默认 MUSE 市场」加载 6 个（rymusic 隐藏），只有 1 个「QQ 音乐 2.1.0」 |
+| 验证（自建市场装插件） | 模拟器从市场安装波点 0.1.8 成功（INSTALLED / 5、Node loaded bodian）；手机从市场装回波点 0.1.8 / 哔哩哔哩 1.9.1 / Rhine QQ 2.1.0 |
+| 验证（手机覆盖升级） | 手机安装 v0.1.1 后自动把 MUSE netease 2.0.0 → Rhine 2.1.9、kugou 1.1.1 → 2.1.1；worker ready = 6 插件（bilibili / bodian / kugou / msr / netease / qq），无重复 |
+
+### 16.2 VIP / SVIP 曲目：不再静默跳过
+
+| 项 | 结果 |
+|---|---|
+| 问题 | `playAllSkippingUnavailable` 对解析失败（含会员曲）一律跳过，仅提示「N 首无法播放，已跳过」；点到 VIP 歌会偷偷播下一首 |
+| 修复 | 点的那首解析失败 → **直接提示原因，不跳歌**：`《歌名》需要 VIP / SVIP 会员（或登录会员账号后播放）。<原始错误>`；队列里其他被跳过的歌 → 提示列出歌名（≤3 个）与原因（会员 / 无音源），如「已跳过《A》《B》（需要 VIP / SVIP 会员或登录会员账号）」；起播下标按原始下标对齐，不再错位 |
+| 识别方式 | 各插件无统一 VIP 字段（仅波点在 `extensions.vip` 给），改为按失败文案关键词归类：vip / svip / 会员 / 付费 / 购买 / 数字专辑 / 试听 / 仅限 / membership / privilege / premium / paid / restriction |
+| 说明 | 未加「所有渠道的 VIP/SVIP 角标」：Rhine 插件里只有波点提供逐曲 VIP 字段，其他插件结果无稳定标记，硬加会半准半错；先以明确提示替代（用户可接受「或别的提醒提示」） |
+| 验证 | 编译通过、单测全过；VIP 提示文案逻辑无单测覆盖；**未做真实会员曲端到端复现**（模拟器无登录态、插件会员限制环境不稳定）→ 待实测 |
+
+### 16.3 点歌自动跳播放页 + 红心收藏 + 塞壬「我的歌单」
+
+| 项 | 结果 |
+|---|---|
+| 自动跳播放页 | `PlayerController.playQueue` 新增 `playRequested` SharedFlow（仅用户主动点歌触发；自动切歌 / 会话恢复不触发）；`MuseApp` 收集后 `navigate(PLAYER){launchSingleTop; popUpTo(PLAYER)}`；本地曲库 / 在线解析 / 我的收藏点歌统一生效 |
+| 红心收藏 | `FavoritesRepository`（DataStore `muse_favorites`，JSON 存歌曲快照，最多 500 首，所有平台通用）；播放页标题旁 ♥ 按钮（`BaIconButton` 白色圆钮，已收藏 = 实心蓝心）；`AppViewModel.toggleFavorite` 必写本机收藏，平台支持 `favoriteWrite` 时再尽力 `likeSong` 同步平台「我喜欢的音乐」（失败不影响本机收藏，Toast 提示）；未登录也可本机收藏 |
+| 塞壬「我的歌单」 | 新增 `FavoritesPlaylistsScreen`：无平台歌单能力的平台（塞壬唱片、本地音乐）展示「免登录 · 红心收藏 · 本机保存」说明卡 + 「我的收藏」列表 + 播放全部 + 去发现页听歌 / 切换平台；不再显示无用的「暂不支持我的歌单」空态；支持平台在 `OnlineLibraryScreen` 顶部也显示「我的收藏」区块 |
+| 收藏播放 | `AppViewModel.playFavorites`：本地歌走 `SongDao` + `LocalLibraryScanner.toMediaItem`，在线歌走 `OnlinePlaybackController.buildMediaItem` 逐首解析（失败跳过），然后 `playQueue` → 自动跳播放页 |
+| 验证（模拟器） | ① 曲库点歌 → 自动进入播放页（MUSE文档测试播放中）；② 点 ♥ → `content-desc` 变「取消收藏」，我的歌单出现「00 我的收藏 · 红心 · 1 首」；③ 切塞壬唱片 → 我的歌单显示新界面（免登录/红心收藏说明 + 去发现页听歌/切换平台 + 我的收藏 1 首）；④ 点收藏歌曲 → 起播并自动跳播放页，♥ 为实心 |
+
+### 16.4 构建与发布
+
+| 项 | 结果 |
+|---|---|
+| `gradlew test` | 全过（exit 0） |
+| Release APK | **56.29 MB**，SHA-256 `E1CAC3D09CCAC5C1B3B23025853253FA73F3E4BA84E8007156466C69BEFD1C53`；证书 `CN=MUSE-PRISM`（SHA-256 `fd7963ac…`）`apksigner verify` 通过 |
+| 手机 | vivo PD2339 覆盖安装成功（versionCode 2 / 0.1.1），启动正常、6 插件加载、0 FATAL |
+| GitHub | Release `v0.1.1` 发布（替代有缺陷的 v0.1.0）；v0.1.0 Release 与 tag 撤回 |
+| 签名/备份 | keystore 未变；备份包更新为含 v0.1.1 发布物与最新完整历史，三处（桌面 / OneDrive 文档 / D 盘）同步 |

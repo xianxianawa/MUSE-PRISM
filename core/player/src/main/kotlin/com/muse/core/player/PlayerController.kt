@@ -16,8 +16,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -70,6 +72,10 @@ class PlayerController @Inject constructor(
     private var controller: MediaController? = null
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+
+    /** 用户主动点歌（playQueue）时发一次，用于让任意列表页自动跳回播放页；自动切歌 / 会话恢复不触发 */
+    private val _playRequested = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val playRequested = _playRequested.asSharedFlow()
 
     private var progressJob: kotlinx.coroutines.Job? = null
     /** 连上 Service 后要跑一次的回调（恢复上次会话等）；已连上时立即执行 */
@@ -194,6 +200,7 @@ class PlayerController @Inject constructor(
     fun playQueue(items: List<MediaItem>, startIndex: Int = 0) {
         val p = controller ?: return
         queueManager.setQueue(p, items, startIndex, play = true)
+        _playRequested.tryEmit(Unit)
     }
 
     /**

@@ -31,6 +31,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -150,6 +152,11 @@ fun FullPlayer(
     qualityOptions: List<QualityOption> = emptyList(),
     currentQualityId: String? = null,
     onSelectQuality: ((String?) -> Unit)? = null,
+    /** 当前平台是否支持红心收藏（favoriteWrite / Rhine mutations.likeSong） */
+    favoriteAvailable: Boolean = false,
+    isFavorite: Boolean = false,
+    favoriteBusy: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
 ) {
     var showLyrics by remember { mutableStateOf(false) }
     val lyrics = lyricsContent
@@ -265,6 +272,10 @@ fun FullPlayer(
                 qualityOptions = qualityOptions,
                 currentQualityId = currentQualityId,
                 onSelectQuality = onSelectQuality,
+                favoriteAvailable = favoriteAvailable,
+                isFavorite = isFavorite,
+                favoriteBusy = favoriteBusy,
+                onToggleFavorite = onToggleFavorite,
             )
             }
 
@@ -635,6 +646,10 @@ private fun TrackInfo(
     qualityOptions: List<QualityOption> = emptyList(),
     currentQualityId: String? = null,
     onSelectQuality: ((String?) -> Unit)? = null,
+    favoriteAvailable: Boolean = false,
+    isFavorite: Boolean = false,
+    favoriteBusy: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
 ) {
     var qualityDialogOpen by remember { mutableStateOf(false) }
     Column(
@@ -652,17 +667,30 @@ private fun TrackInfo(
                     .background(BaColors.Cyan),
             )
             Spacer(Modifier.width(10.dp))
-            Text(
-                text = state.title ?: "未知曲目",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = BaColors.Navy,
-                // 长标题（如 B 站视频音轨）允许三行，避免在真机上只显示两行半
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
+              Text(
+                  text = state.title ?: "未知曲目",
+                  style = MaterialTheme.typography.headlineLarge,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = BaColors.Navy,
+                  // 长标题（如 B 站视频音轨）允许三行，避免在真机上只显示两行半
+                  maxLines = 3,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f),
+              )
+              // 红心收藏（仅支持 favoriteWrite 的平台显示；未登录点击会提示先登录）
+              if (favoriteAvailable && onToggleFavorite != null) {
+                  Spacer(Modifier.width(6.dp))
+                  BaIconButton(
+                      onClick = onToggleFavorite,
+                      icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                      contentDescription = if (isFavorite) "取消收藏" else "收藏",
+                      enabled = !favoriteBusy,
+                      style = BaButtonStyle.White,
+                      tint = if (isFavorite) BaColors.Blue else BaColors.Icon,
+                      active = isFavorite,
+                  )
+              }
+          }
         val artist = state.artist
         if (!artist.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))

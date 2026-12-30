@@ -96,7 +96,7 @@ banner: { js: '// MUSE <id> plugin — bundles <依赖 + 许可证> ...' },
 ## 5. 第三方插件分发（2026-12-30 更新：自建市场 + 随 APK 内置）
 
 - **Rhine 插件市场镜像**（`market/packages/`，全部 MIT）：bilibili 1.9.1 / bodian 0.1.8 / qq 2.1.0 / netease 2.1.9 / kugou 2.1.1 / rymusic 0.5.4。来源 [Rhine-Music-Database/Rhine-Plugin-Market](https://github.com/Rhine-Music-Database/Rhine-Plugin-Market)（MIT），由 `scripts/build-muse-market.mjs` 逐个文件按 manifest 的 sha256/size 校验后原样重新打包；包内 `LICENSE` / `THIRD-PARTY-NOTICES.md` / `sbom.cdx.json` / `COPYING*` 保留，版权归各作者。App 默认市场指向本仓库 `market/index.json`（GitHub raw + jsDelivr 镜像，最后兜底 Rhine 官方市场）；市场里也保留插件 `license` 字段展示。
-- **MUSE 自身插件**（`plugins/msr`、`plugins/qqmusic`；`plugins/netease`、`plugins/kugou` 与 Rhine 同 id，由 Rhine 更高版本在线覆盖）已随 APK 打包进 `app/src/main/assets/bundled-plugins/`，首次启动自动安装；源码、构建脚本与许可证随仓库。
+- **MUSE 自身插件**：塞壬唱片 `plugins/msr` 随 APK 打包进 `app/src/main/assets/bundled-plugins/`（另有 `plugins/netease`、`plugins/kugou` 的 2.0.0 / 1.1.1 版本作离线内置，市场里同 id 由 Rhine 更高版本 2.1.9 / 2.1.1 提供更新），首次启动自动安装；源码、构建脚本与许可证随仓库。旧版 `plugins/qqmusic` 源码保留在仓库作参考，**不再随 APK 内置、也不再上架市场**（QQ 音乐统一使用 Rhine 的 `qq` 2.1.0）。
 - **Monster Siren API**：公开无鉴权接口，msr 插件只调用不含代码。
 - **各音乐平台**：通过非官方接口访问，README「关于第三方音源」已声明风险与 ToS 提示。
 

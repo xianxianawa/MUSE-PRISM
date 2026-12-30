@@ -121,9 +121,9 @@ class PluginMarket @Inject constructor(
     suspend fun refresh(): List<MarketEntry> = withContext(Dispatchers.IO) {
         val seq = refreshSeq.incrementAndGet()
         val indexUrl = _indexUrl.value
-        // 默认地址在部分网络（国内直连）会被重置：依次尝试 GitHub raw → jsDelivr 镜像。
+        // 默认地址（jsDelivr）在部分网络可能不可达：依次尝试其余 jsDelivr 节点 → GitHub raw → Rhine 兜底。
         // 自定义地址（含 file:// 联调）只按用户填的来，不自动改写。
-        // 默认地址族才走多候选：raw 优先（恢复可达就回去），其后把上次成功的镜像提到前面；
+        // 默认地址族才走多候选：默认地址优先，其后把上次成功的镜像提到前面；
         // 自定义地址只按用户填的来，不自动改写
         val custom = _customIndexUrl.value
         val candidates = if (custom == null) {
@@ -187,17 +187,17 @@ class PluginMarket @Inject constructor(
 
     companion object {
         /**
-         * 默认市场地址：MUSE 自建插件市场（本仓库 `market/index.json`）。
+         * 默认市场地址：MUSE 自建插件市场（本仓库 `market/index.json`），走 jsDelivr（国内通常可达、加载快）。
          * 内容：MUSE 官方插件（塞壬唱片 msr / QQ 音乐 qqmusic；netease、kugou 同 id 由 Rhine 更高版本覆盖）
          * + Rhine 插件市场 MIT 插件的镜像（netease / qq / kugou / bodian / bilibili / rymusic）。
          * 每个条目带 `package` 附件，整体下载 + sha256 校验；兼容性预筛读 `market/plugins/<id>/manifest.json`。
          */
-        const val DEFAULT_INDEX_URL = "https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index.json"
-        /** GitHub raw 不可达时的 jsDelivr 镜像（gh 路径与仓库目录一致）；最后兜底回 Rhine 官方市场 */
+        const val DEFAULT_INDEX_URL = "https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index.json"
+        /** 默认地址不可达时的候选：其余 jsDelivr 节点 → GitHub raw → 最后兜底回 Rhine 官方市场 */
         val MIRROR_INDEX_URLS = listOf(
-            "https://gcore.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index.json",
             "https://testingcf.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index.json",
             "https://fastly.jsdelivr.net/gh/xianxianawa/MUSE-PRISM@main/market/index.json",
+            "https://raw.githubusercontent.com/xianxianawa/MUSE-PRISM/main/market/index.json",
             "https://gcore.jsdelivr.net/gh/Rhine-Music-Database/Rhine-Plugin-Market@main/index.json",
         )
         private const val TIMEOUT_MS = 15_000

@@ -54,6 +54,7 @@ import com.muse.core.design.component.MuseTopBar
 import com.muse.core.player.PlayerController
 import com.muse.core.player.ui.FullPlayer
 import com.muse.android.ui.library.LibraryScreen
+import com.muse.android.ui.library.FavoritesPlaylistsScreen
 import com.muse.android.ui.library.OnlineLibraryScreen
 import com.muse.android.ui.plugins.PluginMarketScreen
 import com.muse.android.ui.sources.MusicSourcesScreen
@@ -66,6 +67,7 @@ import com.muse.android.ui.menu.MenuScreen
 import com.muse.android.ui.recent.RecentScreen
 import com.muse.android.ui.lyrics.LyricsPane
 import java.net.URLEncoder
+import kotlinx.coroutines.flow.collect
 
 /** 「播放器优先」路由（ADR-031）：PLAYER 为根，其余从菜单 / 搜索 / 设置进 */
 object Routes {
@@ -109,8 +111,18 @@ fun MuseApp(
         val selectedQuality by viewModel.selectedQuality.collectAsStateWithLifecycle()
         val currentPlatform by viewModel.currentPlatform.collectAsStateWithLifecycle()
         val platforms by viewModel.platforms.collectAsStateWithLifecycle()
-        // 正在播放的曲目来自哪个平台（切换平台会清队列，所以它总是 == 当前平台；用曲目的 providerId 更稳）
-        val playingProviderName = platforms.firstOrNull { it.id == playerState.providerId }?.name
+          // 正在播放的曲目来自哪个平台（切换平台会清队列，所以它总是 == 当前平台；用曲目的 providerId 更稳）
+          val playingProviderName = platforms.firstOrNull { it.id == playerState.providerId }?.name
+          val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+          val favoriteMessage by viewModel.favoriteMessage.collectAsStateWithLifecycle()
+          val context = androidx.compose.ui.platform.LocalContext.current
+          // 红心收藏结果用 Toast 提示（播放页没有全局 Snackbar）
+          LaunchedEffect(favoriteMessage) {
+              favoriteMessage?.let {
+                  android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
+                  viewModel.clearFavoriteMessage()
+              }
+          }
 
     MuseTheme(themeMode = themeMode, reduceMotion = reduceMotion) {
         val navController = rememberNavController()
@@ -126,9 +138,18 @@ fun MuseApp(
         }
 
         // 「播放器优先」（ADR-031）：启动即播放页，所有其他功能从顶栏 ≡ / 搜索 / 设置 三个入口进
-        val openPlayer: () -> Unit = {
-            navController.navigate(Routes.PLAYER) { launchSingleTop = true }
-        }
+          val openPlayer: () -> Unit = {
+              navController.navigate(Routes.PLAYER) { launchSingleTop = true }
+          }
+          // 点歌后自动跳回播放页（任何列表页选歌都生效；自动切歌 / 会话恢复不触发）
+          LaunchedEffect(playerController) {
+              playerController.playRequested.collect {
+                  navController.navigate(Routes.PLAYER) {
+                      launchSingleTop = true
+                      popUpTo(Routes.PLAYER) { inclusive = false }
+                  }
+              }
+          }
 
         // 开屏：每次进程启动播放一次（配置变化不重播）；「减少动效」时由 BaSplashScreen 立即结束
         var showSplash by rememberSaveable { mutableStateOf(true) }
@@ -184,10 +205,13 @@ fun MuseApp(
                         onOpenSettings = { navController.navigate(Routes.SOURCES) },
                         lyricsContent = { LyricsPane(playerController = playerController) },
                         providerName = playingProviderName,
-                        qualityOptions = qualityOptions,
-                        currentQualityId = selectedQuality,
-                        onSelectQuality = viewModel::selectQuality,
-                    )
+                          qualityOptions = qualityOptions,
+                          currentQualityId = selectedQuality,
+                          onSelectQuality = viewModel::selectQuality,
+                          favoriteAvailable = playerState.currentKey != null,
+                          isFavorite = favorites.any { it.key == playerState.currentKey },
+                          onToggleFavorite = viewModel::toggleFavorite,
+                      )
                 }
                 composable(Routes.MENU) {
                     MenuScreen(
@@ -239,19 +263,36 @@ fun MuseApp(
                 }
                 composable(Routes.PLAYLISTS) {
                     // 菜单「我的歌单」：按当前平台显示账号 / 喜欢的音乐 / 我的歌单（M9.1）
-                    when (val p = currentPlatform) {
-                        // 本地平台没有在线歌单：显示切换引导，而不是复用本地曲库页
-                        Platform.Local -> PlaylistsNeedOnlineScreen(
-                            onBack = { navController.popBackStack() },
-                            onOpenSettings = { navController.navigate(Routes.SOURCES) },
-                        )
-                        is Platform.Online -> OnlineLibraryScreen(
+                    val p = currentPlatform
+                    val platformName = p?.let { cp -> platforms.firstOrNull { it.id == cp.id }?.name ?: cp.id } ?: "我的歌单"
+                    when {
+                        p is Platform.Online && viewModel.supportsPersonalPlaylists(p.id) -> OnlineLibraryScreen(
                             onOpenSettings = { navController.navigate(Routes.SOURCES) },
                             onBack = { navController.popBackStack() },
                             onLogin = { navController.navigate(Routes.login(p.id)) },
                             onOpenCollection = { ref, title, subtitle ->
                                 navController.navigate(Routes.collection(ref, title, subtitle))
                             },
+                            favorites = favorites,
+                            onPlayFavorite = viewModel::playFavorites,
+                        )
+                        // 塞壬唱片等无账号/无歌单能力的平台 + 本地音乐：展示本机红心收藏
+                        p != null -> FavoritesPlaylistsScreen(
+                            platformName = platformName,
+                            hint = if (p is Platform.Local) {
+                                "本地音乐没有在线歌单；在播放页点红心的歌曲会保存在这里（本机收藏，所有平台通用）。"
+                            } else {
+                                "$platformName 是免登录官方曲库，没有账号与平台歌单；在播放页点红心即可收藏，收藏会保存在这里（本机收藏，所有平台通用）。"
+                            },
+                            favorites = favorites,
+                            currentKey = playerState.currentKey,
+                            isPlaying = playerState.isPlaying,
+                            onBack = { navController.popBackStack() },
+                            onOpenSettings = { navController.navigate(Routes.SOURCES) },
+                            onOpenDiscover = if (p is Platform.Online) {
+                                { navController.navigate(Routes.DISCOVER) }
+                            } else null,
+                            onPlayFavorite = viewModel::playFavorites,
                         )
                         else -> PlaceholderScreen(Routes.PLAYLISTS, "我的歌单")
                     }

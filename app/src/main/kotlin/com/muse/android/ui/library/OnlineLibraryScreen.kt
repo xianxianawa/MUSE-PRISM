@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
@@ -69,8 +70,10 @@ import com.muse.core.design.component.BaSlantCard
 import com.muse.core.design.component.BaTag
 import com.muse.core.design.component.BaTagStyle
 import com.muse.core.design.component.baIconChrome
+import com.muse.core.design.component.BadgeKind
 import com.muse.core.design.component.MuseTopBar
 import com.muse.core.design.component.SongRow
+import com.muse.android.prefs.FavoriteSong
 import com.muse.core.model.EntityRef
 import com.muse.core.model.Playlist
 import com.muse.core.model.ProviderAccount
@@ -98,6 +101,9 @@ fun OnlineLibraryScreen(
     onOpenCollection: (ref: EntityRef, title: String, subtitle: String?) -> Unit,
     viewModel: OnlineLibraryViewModel = hiltViewModel(),
     onBack: (() -> Unit)? = null,
+    /** 本机红心收藏（所有平台通用，显示在「我喜欢的音乐」之前） */
+    favorites: List<FavoriteSong> = emptyList(),
+    onPlayFavorite: ((List<FavoriteSong>, Int) -> Unit)? = null,
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val playback = viewModel.playback
@@ -141,6 +147,31 @@ fun OnlineLibraryScreen(
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = MuseSpacing.xxl),
             ) {
+                // 本机红心收藏（塞壬唱片 / 本地音乐在 FavoritesPlaylistsScreen 展示；支持平台也在这里显示）
+                if (favorites.isNotEmpty() && onPlayFavorite != null) {
+                    item(key = "fav-header") {
+                        BaSectionHeader(index = "00", title = "我的收藏", tag = "红心 · ${favorites.size} 首")
+                    }
+                    itemsIndexed(favorites, key = { _, f -> "fav:${f.key}" }) { index, fav ->
+                        val favCurrent = playerState.currentKey == fav.key
+                        SongRow(
+                            title = fav.title,
+                            subtitle = listOfNotNull(
+                                fav.artist.takeIf { it.isNotBlank() },
+                                fav.album?.takeIf { it.isNotBlank() },
+                            ).joinToString(" · ").ifEmpty { "未知歌手" },
+                            onClick = { onPlayFavorite(favorites, index) },
+                            modifier = Modifier.padding(horizontal = MuseSpacing.sm),
+                            coverUrl = fav.coverUrl,
+                            isCurrent = favCurrent,
+                            isPlaying = playerState.isPlaying && favCurrent,
+                            badge = "收藏",
+                            badgeKind = BadgeKind.SOURCE,
+                            index = index + 1,
+                            durationText = formatDuration(fav.durationMs),
+                        )
+                    }
+                }
                 when {
                     // 当前平台没有「我的歌单 / 喜欢的音乐」能力：说明 + 引导去「音乐来源」切换
                     !ui.supported -> item(key = "unsupported") {

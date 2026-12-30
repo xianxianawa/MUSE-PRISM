@@ -52,7 +52,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 - **@neteasecloudmusicapienhanced/api** 4.41.1 — NeteaseCloudMusicApiEnhanced（原作者 Binaryify）。`plugin.cjs` 内保留各 MIT notice。
 - **axios** 1.23.0 — Matt Zabriskie
 
-### QQ 音乐插件 `qqmusic`（1.1.0）
+### QQ 音乐插件 `qqmusic`（1.1.0，旧版：源码保留，不再随 APK 内置/上架；QQ 音乐统一使用 Rhine 的 `qq` 2.1.0，声明见包内 LICENSE）
 
 - **@yakult-green-tea/qq-music-api** 3.4.0 — Rain120 / yakult-green-tea（原作者 jsososo）
 - **axios** 1.23.0、**ws** 7.5.x、**zod** — MIT

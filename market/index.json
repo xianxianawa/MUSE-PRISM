@@ -20,24 +20,6 @@
             }
         },
         {
-            "id": "qqmusic",
-            "name": "QQ 音乐（MUSE 版）",
-            "description": "搜索 · 歌词 · 播放 · 发现 · QQ 扫码登录 · MUSE 内置轻量实现",
-            "version": "1.1.0",
-            "publisher": "MUSE",
-            "license": "MIT",
-            "path": "plugins/qqmusic",
-            "entry": {
-                "file": "plugin.js"
-            },
-            "files": [],
-            "package": {
-                "url": "packages/qqmusic-1.1.0.museplugin",
-                "size": 348386,
-                "sha256": "658a4dcee87bb5b18bf1b9b45d9ace28427e21cdab1fc7ce415b9ce3dbef45eb"
-            }
-        },
-        {
             "id": "netease",
             "name": "网易云音乐",
             "description": "搜索 · 个人音乐 · 推荐 · 播放 · 歌单编辑",

@@ -69,12 +69,43 @@ class OnlinePlaybackController @Inject constructor(
      * 「不可见 / 已失效」（上游 404）多数不是视频真没了，而是平台对未登录 / 非粉丝 / 非会员账号的限制——
      * 提示「去登录」比「已失效」有用。阶段二验收时 B 站收藏夹已复现。
      */
-    private fun describeProviderError(e: ProviderError): String = when {
-        e is ProviderError.AuthExpired -> "${e.message}。请到「我的 → 音乐来源」登录后重试"
-        e is ProviderError.Upstream && e.code == 404 -> "${e.message}。可能是平台限制（需登录 / 会员 / 地区），可登录后重试或换一首"
-        e is ProviderError.Unsupported -> "${e.message}。该平台不提供此内容的播放"
-        e is ProviderError.RateLimited -> "${e.message}，请稍后再试"
-        else -> e.message ?: "播放失败"
+    private fun describeProviderError(e: Throwable, title: String? = null): String {
+        val prefix = title?.takeIf { it.isNotBlank() }?.let { "《$it》" } ?: ""
+        val detail = e.message?.takeIf { it.isNotBlank() } ?: "播放失败"
+        return when {
+            isMembershipError(e) ->
+                "${prefix}需要 VIP / SVIP 会员（或登录会员账号后播放）。${detail}"
+            e is ProviderError.AuthExpired ->
+                "${prefix}${detail}。请到「音乐来源」登录后重试"
+            e is ProviderError.Upstream && e.code == 404 ->
+                "${prefix}${detail}。可能是平台限制（需登录 / 会员 / 地区），可登录后重试或换一首"
+            e is ProviderError.Unsupported -> "${prefix}${detail}。该平台不提供此内容的播放"
+            e is ProviderError.RateLimited -> "${prefix}${detail}，请稍后再试"
+            else -> "${prefix}${detail}"
+        }
+    }
+
+    /**
+     * 判断解析失败是否属于「会员 / 付费」限制。
+     * 各音源插件没有统一的 vip 字段（只有波点在 extensions 里给），失败文案却是稳定的：
+     * QQ「may need a VIP membership」、波点「restriction: vip」、网易云/酷狗「会员 / 付费 / 数字专辑」等。
+     */
+    private fun isMembershipError(e: Throwable): Boolean {
+        val msg = e.message ?: return false
+        return MEMBERSHIP_KEYWORDS.any { msg.contains(it, ignoreCase = true) }
+    }
+
+    /** 跳过不可播歌曲时的说明：列出歌名 + 原因，≥4 首只列前 3 首 */
+    private fun skippedNotice(skipped: List<Pair<Song, Throwable>>): String {
+        val names = skipped.take(3).joinToString("、") { "《${it.first.title}》" }
+        val more = if (skipped.size > 3) " 等 ${skipped.size} 首" else ""
+        val vipCount = skipped.count { isMembershipError(it.second) }
+        val reason = when {
+            vipCount == skipped.size -> "需要 VIP / SVIP 会员或登录会员账号"
+            vipCount > 0 -> "其中 $vipCount 首需要 VIP / SVIP 会员或登录"
+            else -> "暂无可播放音源"
+        }
+        return "已跳过 $names$more（$reason）"
     }
 
     /** 播放单曲（替换队列） */
@@ -100,52 +131,57 @@ class OnlinePlaybackController @Inject constructor(
                     } else null,
                 )
             } catch (e: ProviderError) {
-                _state.value = OnlinePlaybackState(error = describeProviderError(e))
+                _state.value = OnlinePlaybackState(error = describeProviderError(e, if (songs.size == 1) songs[0].title else null))
             } catch (e: Exception) {
-                _state.value = OnlinePlaybackState(error = e.message ?: "播放失败")
+                _state.value = OnlinePlaybackState(error = describeProviderError(e, if (songs.size == 1) songs[0].title else null))
             }
         }
     }
 
     /**
-     * 容错版 [playAll]：解析失败（VIP / 无音源）的曲目跳过，其余照播；全部失败才报错。
-     * 「喜欢的音乐」这类用户歌单难免混有 VIP 曲，不能因为一首播不了就整组放弃。
+     * 容错版 [playAll]：「喜欢的音乐」这类歌单难免混有 VIP / 无音源曲目，其余照播。
+     * - 用户点的那首（[startIndex]）播不了 → 明确提示原因（VIP/SVIP/登录/无音源），**不静默跳到下一首**
+     * - 队列里其他曲目播不了 → 跳过，提示里列出歌名与原因
      */
     fun playAllSkippingUnavailable(songs: List<Song>, startIndex: Int) {
         if (songs.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
         _state.value = OnlinePlaybackState(resolving = songs[safeIndex].ref.key)
         scope.launch {
-            val resolved = mutableListOf<MediaItem>()
-            var skipped = 0
-            var lastError: Throwable? = null
+            val resolved = mutableListOf<Pair<Int, MediaItem>>()
+            val skippedSongs = mutableListOf<Pair<Song, Throwable>>()
             // 逐首串行解析：失败的立即跳过，不会像 awaitAll 那样一首失败把其余响应丢成 unrouted
-            for (song in songs) {
+            for ((index, song) in songs.withIndex()) {
                 try {
-                    resolved += resolveItem(song)
+                    resolved += index to resolveItem(song)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
-                } catch (e: ProviderError) {
-                    skipped++
-                    lastError = e
                 } catch (e: Exception) {
-                    skipped++
-                    lastError = e
+                    skippedSongs += song to e
                 }
             }
-            if (resolved.isEmpty()) {
+            // 用户点的那首播不了（VIP / 会员 / 无音源）：明确提示，不静默跳到下一首
+            val clickedFailure = skippedSongs.firstOrNull { it.first.ref.key == songs[safeIndex].ref.key }
+            if (clickedFailure != null) {
                 _state.value = OnlinePlaybackState(
-                    error = (lastError as? ProviderError)?.let(::describeProviderError) ?: lastError?.message ?: "播放失败",
+                    error = describeProviderError(clickedFailure.second, clickedFailure.first.title),
                 )
                 return@launch
             }
-            // 起播位置：原 startIndex 那首被跳过时，退到第一首可播的
-            val start = if (safeIndex < songs.size && resolved.size == songs.size) safeIndex else 0
-            playerController.playQueue(resolved, startIndex = start)
+            if (resolved.isEmpty()) {
+                val (song, err) = skippedSongs.firstOrNull() ?: return@launch
+                _state.value = OnlinePlaybackState(
+                    error = describeProviderError(err, song.title),
+                )
+                return@launch
+            }
+            // 起播位置：按原始下标对齐（前面若有被跳过的歌也不会错位）
+            val start = resolved.indexOfFirst { it.first == safeIndex }.coerceAtLeast(0)
+            playerController.playQueue(resolved.map { it.second }, startIndex = start)
             _state.value = OnlinePlaybackState(
                 notice = when {
-                    skipped > 0 -> "$skipped 首无法播放，已跳过"
-                    resolved[start].mediaMetadata.extras?.getBoolean(EXTRA_ALTERNATIVE_SOURCE) == true -> "正在使用替代音源播放"
+                    skippedSongs.isNotEmpty() -> skippedNotice(skippedSongs)
+                    resolved[start].second.mediaMetadata.extras?.getBoolean(EXTRA_ALTERNATIVE_SOURCE) == true -> "正在使用替代音源播放"
                     else -> null
                 },
             )
@@ -197,5 +233,10 @@ class OnlinePlaybackController @Inject constructor(
 
     private companion object {
         const val RESOLVE_TIMEOUT_MS = 15_000L
+        /** 会员 / 付费限制常见关键词（插件原始错误文案） */
+        val MEMBERSHIP_KEYWORDS = listOf(
+            "vip", "svip", "会员", "付费", "购买", "数字专辑", "试听", "仅限",
+            "membership", "privilege", "premium", "paid", "restriction",
+        )
     }
 }
