@@ -1,9 +1,9 @@
 {
-  "version": "0.2.4",
-  "tag": "v0.2.4",
-  "apkUrl": "https://github.com/xianxianawa/MUSE-PRISM/releases/download/v0.2.4/PRISM-v0.2.4.apk",
+  "version": "0.2.5",
+  "tag": "v0.2.5",
+  "apkUrl": "https://github.com/xianxianawa/MUSE-PRISM/releases/download/v0.2.5/PRISM-v0.2.5.apk",
   "size": 54855595,
-  "sha256": "9df9b4ce536f4b8a8ec63d69bd79b832a83e37b6cfd36f1463fb5ad213ec3d39",
-  "publishedAt": "2026-12-31T01:10:00+08:00",
-  "notes": "PRISM v0.2.4：修复大歌单（>50 首）播放列表只显示「共 50 首」、最后一首之后「下一首」没反应——现在点歌后自动把整张歌单补齐进播放列表（所有音源，「我喜欢的音乐」同样补齐），上下首在解析窗口边缘也能继续走。App 内更新下载改为国内加速镜像优先、失败自动换源、GitHub 直链兜底（不用挂代理），检查更新也更快。同时包含 v0.2.3（QQ 音乐市场安装修复、index-v6）、v0.2.2（收藏弹层平台文案）、v0.2.1（B 站分 P）与 v0.2.0 全部更新。"
+  "sha256": "27dd02fe382b23c9b000402e60ee6845c506a6c43eaf25501c2e9a77b8947bf8",
+  "publishedAt": "2026-12-31T14:40:00+08:00",
+  "notes": "PRISM v0.2.5：歌词跳播改为点行尾 ▶ 按钮——按住歌词某一行，行尾出现 ▶（松手后停留 1.2 秒），点它才从这一句播放；直接点文字不再跳播，当前正在唱的行不显示 ▶，滑动歌词不会误触。同时包含 v0.2.4（大歌单播放列表补齐、App 内更新国内加速镜像）、v0.2.3（QQ 音乐市场安装修复）、v0.2.2、v0.2.1（B 站分 P）与 v0.2.0 全部更新。"
 }

@@ -1,22 +1,28 @@
 package com.muse.core.lyrics.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -57,6 +64,7 @@ import com.muse.core.design.component.BaNotice
 import com.muse.core.design.component.BaNoticeTone
 import com.muse.core.lyrics.LyricsUiState
 import com.muse.core.model.LyricLine
+import kotlinx.coroutines.delay
 
 /**
  * 歌词渲染器（规范 §九 LyricsRenderer · 蔚蓝档案风格）。
@@ -65,7 +73,8 @@ import com.muse.core.model.LyricLine
  * - 逐字卡拉 OK：当前行按播放进度自左向右扫亮；Enhanced LRC（带 `<mm:ss.xx>` 逐字标签）按词逐字点亮
  * - 其他行：蓝灰 Muted；翻译行：Muted 小字
  * - 当前行自动滚到列表 1/3 处，留出上文
- * - 点某一行跳转到该行时间（需要 onSeekTo）
+ * - 跳播需要点行尾的 ▶ 按钮（按住该行时出现），整行点按不再直接跳播（用户反馈：误触太多）
+ *   当前行不显示 ▶（重唱当前句的需求很少，且会和白卡高亮打架）
  *
  * [onAdjustOffset] / [onResetOffset] 保留在签名里以兼容调用方，但校准控件（−0.5s / +0.5s）已按
  * 用户反馈移除；已保存的偏移仍通过 `document.offsetMs` 生效。
@@ -132,7 +141,7 @@ fun LyricsRenderer(
                     isCurrent = index == currentIndex,
                     positionMs = adjustedMs,
                     reduceMotion = reduceMotion,
-                    onClick = onSeekTo?.let { seek -> { seek(line.startMs + doc.offsetMs) } },
+                    onPlayFromHere = onSeekTo?.let { seek -> { seek(line.startMs + doc.offsetMs) } },
                 )
             }
         }
@@ -149,7 +158,8 @@ private fun EmptyLyricsState() {
 
 /**
  * 歌词行：当前行是 BA 白卡（青蓝竖条 + 右上浅蓝三角），藏青 ExtraBold 放大；
- * 其他行蓝灰 Muted；翻译行统一 Muted 小字。整行可点跳转。
+ * 其他行蓝灰 Muted；翻译行统一 Muted 小字。
+ * 非当前行按住时右侧淡入一个圆形 ▶，点它才从该句播放；整行点按本身不跳播。
  */
 @Composable
 private fun LyricRow(
@@ -157,7 +167,7 @@ private fun LyricRow(
     isCurrent: Boolean,
     positionMs: Long,
     reduceMotion: Boolean,
-    onClick: (() -> Unit)?,
+    onPlayFromHere: (() -> Unit)?,
 ) {
     val textStyles = LocalLyricsTextStyle.current
     val color by animateColorAsState(
@@ -170,10 +180,27 @@ private fun LyricRow(
         animationSpec = tween(durationMillis = if (reduceMotion) 0 else 180),
         label = "lyric-background",
     )
-    val interaction = remember { MutableInteractionSource() }
+    val rowInteraction = remember { MutableInteractionSource() }
+    val rowPressed by rowInteraction.collectIsPressedAsState()
+    // 松手后 ▶ 再停留一会儿，让手指抬起后还有机会点到它（否则「按下才出现、抬起就没了」永远点不到）
+    var linger by remember { mutableStateOf(false) }
+    LaunchedEffect(rowPressed) {
+        if (rowPressed) {
+            linger = true
+        } else {
+            delay(PLAY_BUTTON_LINGER_MS)
+            linger = false
+        }
+    }
+    // 按住这一行时显示 ▶；松手后停留 PLAY_BUTTON_LINGER_MS 再淡出。平时界面与原来一致。
+    val playButtonAlpha by animateFloatAsState(
+        targetValue = if ((rowPressed || linger) && !isCurrent && onPlayFromHere != null) 1f else 0f,
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 140),
+        label = "lyric-play-alpha",
+    )
     val shape = RoundedCornerShape(10.dp)
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
@@ -202,44 +229,86 @@ private fun LyricRow(
                 },
             )
             .then(
-                if (onClick != null) {
+                if (onPlayFromHere != null && !isCurrent) {
+                    // 整行 clickable 只为提供 pressed 态让 ▶ 出现；onClick 留空，跳播只走行尾 ▶
                     Modifier.clickable(
-                        interactionSource = interaction,
+                        interactionSource = rowInteraction,
                         indication = null,
                         role = Role.Button,
-                        onClick = onClick,
+                        onClick = {},
                     )
                 } else {
                     Modifier
                 },
             )
-            .padding(horizontal = 14.dp, vertical = if (isCurrent) 12.dp else 8.dp),
-        ) {
-        if (isCurrent && !reduceMotion) {
-            KaraokeLine(
-                line = line,
-                positionMs = positionMs,
-                style = textStyles.current,
-            )
-        } else {
-            Text(
-                text = line.text,
-                style = if (isCurrent) textStyles.current else textStyles.other,
-                color = color,
-                textAlign = TextAlign.Start,
-            )
+            .padding(start = 14.dp, end = 14.dp, top = if (isCurrent) 12.dp else 8.dp, bottom = if (isCurrent) 12.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (isCurrent && !reduceMotion) {
+                KaraokeLine(
+                    line = line,
+                    positionMs = positionMs,
+                    style = textStyles.current,
+                )
+            } else {
+                Text(
+                    text = line.text,
+                    style = if (isCurrent) textStyles.current else textStyles.other,
+                    color = color,
+                    textAlign = TextAlign.Start,
+                )
+            }
+            line.translation?.let { translation ->
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = translation,
+                    style = textStyles.translation,
+                    color = if (isCurrent) BaColors.Muted else BaColors.Muted.copy(alpha = 0.82f),
+                    textAlign = TextAlign.Start,
+                )
+            }
         }
-        line.translation?.let { translation ->
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = translation,
-                style = textStyles.translation,
-                color = if (isCurrent) BaColors.Muted else BaColors.Muted.copy(alpha = 0.82f),
-                textAlign = TextAlign.Start,
-            )
+        // 行尾 ▶：按住时淡入；点击才跳播。当前行不显示。
+        if (!isCurrent && onPlayFromHere != null) {
+            val buttonInteraction = remember { MutableInteractionSource() }
+            // 按钮可见时才参与点击（alpha 0 时不拦截触摸）
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .alpha(playButtonAlpha)
+                    .clip(CircleShape)
+                    .background(BaColors.Cyan.copy(alpha = 0.18f))
+                    .clickable(
+                        enabled = playButtonAlpha > 0.5f,
+                        interactionSource = buttonInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onPlayFromHere,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.size(38.dp)) {
+                    val r = size.minDimension / 2f
+                    val cx = r + 1.dp.toPx()
+                    val cy = r
+                    // 藏青实心三角，略向右偏一点视觉居中
+                    val tri = Path().apply {
+                        val s = r * 0.40f
+                        moveTo(cx - s * 0.8f, cy - s)
+                        lineTo(cx - s * 0.8f, cy + s)
+                        lineTo(cx + s, cy)
+                        close()
+                    }
+                    drawPath(tri, BaColors.Navy)
+                }
+            }
         }
     }
 }
+
+/** 松手后行尾 ▶ 的停留时长：给手指抬起后留出点按钮的时间 */
+private const val PLAY_BUTTON_LINGER_MS = 1200L
 
 /**
  * 当前行卡拉 OK：

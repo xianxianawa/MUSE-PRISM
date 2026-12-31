@@ -933,3 +933,47 @@ GitHub Release `v0.1.2`（替代 v0.1.1 并撤回 v0.1.1）；手机覆盖升级
 
 - 补页是元数据请求：平台歌单分页接口慢 / 限流时，面板总数会晚几秒才变成真实值（当前播放不受影响）；补页失败会提示且 plan 保持已加载页数。
 - 加速镜像都是第三方公益站，随时可能下线或限速；任何情况下 SHA-256 校验不通过的包都不会被安装。
+
+## 25. 阶段二十一 v0.2.5：歌词跳播改为行尾 ▶ 按钮（2026-12-31）
+
+### 25.1 用户反馈
+
+「点歌词任意一行会直接跳到那一句，容易误触；希望像主流平台那样边上有个播放键，点它才从该位置播放。」
+
+### 25.2 方案（用户确认）
+
+- 方案 A：按住某一行时行尾淡入圆形 ▶，点 ▶ 才跳播；当前正在唱的行不显示 ▶；整行点按不再跳播。
+- 不加一次性 toast 提示（用户表示不懂 toast，界面保持干净）。
+
+### 25.3 实现（`core/lyrics/.../LyricsRenderer.kt`，唯一改动文件）
+
+- `LyricRow` 由 `Column` 改为 `Row`（文字 `Column(weight 1f)` + 行尾 ▶ `Box`），参数 `onClick` 改名 `onPlayFromHere`。
+- 非当前行：整行仍 `clickable(interactionSource = rowInteraction, indication = null, role = Button, onClick = {})`——只为提供 pressed 态；`collectIsPressedAsState()` 驱动 `playButtonAlpha`（140 ms 淡入淡出）。
+- 关键交互：松手后 ▶ 停留 `PLAY_BUTTON_LINGER_MS = 1200 ms` 再淡出（`linger` state + `LaunchedEffect(rowPressed)` + `delay`）。否则「按下才出现、抬起就没了」永远点不到。
+- ▶ 按钮：`Box 38dp` 圆形浅蓝底（`Cyan α0.18`）+ `Canvas` 藏青三角；`clickable(enabled = playButtonAlpha > 0.5f)`，alpha 为 0 时不拦截触摸。
+- 当前行（`isCurrent`）根本不加 clickable、不渲染 ▶，和白卡高亮不打架。
+- 与 `FullPlayer` 的关系：歌词模式外层 `Box` 的 `clickable { showLyrics = false }`（点空白切回封面）不受影响——歌词行是子元素优先消费事件。
+
+### 25.4 验证（模拟器 `emulator-5554`，网易云播放中）
+
+| 验证项 | 结果 | 证据（`.build-logs/`） |
+|---|---|---|
+| 平时界面无 ▶ 残留 | ✓ | `lyr-mode.png`、`lyr-cur.png` |
+| 长按非当前行 → ▶ 淡入（圆形浅蓝底 + 藏青三角，行尾） | ✓ | `lyr-hold.png` |
+| 松手 0.3 s 后 ▶ 仍停留（linger 生效） | ✓ | `lyr-linger.png` |
+| 停留期内点 ▶ → 跳播（进度 0:5x → 0:26，歌词滚到对应行并高亮） | ✓ | `lyr8.xml`、`lyr-after.png` |
+| 直接点歌词文字 → 不跳播（进度 1:39 → 1:46 → 1:53 连续） | ✓ | 命令输出 |
+| 长按当前行 → 不出 ▶ | ✓ | `lyr-hold-current.png` |
+
+说明：模拟器未登录网易云，部分曲目只有 30 秒试听、播完自动切歌（不是 bug），导致自动化读取进度偶尔落在切歌过程中，最终以截图与稳定曲目上的连续进度为准。
+
+### 25.5 构建
+
+- `gradlew test :app:assembleRelease` 退出 0。单元测试 63 项全过（本次重跑受影响模块：`LrcParserTest 10`、`VersionCompareTest 11`；`PluginMarketTest 7`、`PluginPackageInstallerTest 12`、`NodeProtocolTest 8`、`NodeProviderLoginTest 5`、`ProviderRegistryTest 10` 无改动 up-to-date 沿用）。
+- APK 54,855,595 B（52.31 MB），SHA-256 `27DD02FE382B23C9B000402E60EE6845C506A6C43EAF25501C2E9A77B8947BF8`，`versionCode 10 / versionName 0.2.5`，仅 arm64-v8a，签名沿用 `CN=MUSE-PRISM`。
+- 大小与 v0.2.4 字节数相同（54,855,595）属巧合：zip 条目对比 `classes.dex` 6,771,580 → **6,773,256 B（+1,676）**、`baseline.prof` 5,105 → 5,123 B、Manifest versionCode 变化，zipalign 后总字节数恰好一致；SHA-256 不同，App 内更新以 SHA-256 校验为准。
+
+### 25.6 已知限制
+
+- ▶ 停留 1.2 秒是按住松手后的时间窗；手指抬起后超过 1.2 秒再点需要重新按住该行。
+- 没有一次性提示，首次使用的用户需要自己发现「按住出 ▶」。
