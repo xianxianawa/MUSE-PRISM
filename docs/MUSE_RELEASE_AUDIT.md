@@ -966,12 +966,16 @@ GitHub Release `v0.1.2`（替代 v0.1.1 并撤回 v0.1.1）；手机覆盖升级
 | 长按当前行 → 不出 ▶ | ✓ | `lyr-hold-current.png` |
 
 说明：模拟器未登录网易云，部分曲目只有 30 秒试听、播完自动切歌（不是 bug），导致自动化读取进度偶尔落在切歌过程中，最终以截图与稳定曲目上的连续进度为准。
+- **Release 包复验**（通过 App 内更新装上的 v0.2.5 正式包，《嗜好》4:44 完整曲目）：按住「街道上人来人往」行 → ▶ 出现（`rel-hold.png`）；松手 250 ms 后点 ▶ → 进度 1:04 → **0:51**、目标行变白卡高亮（`rel-after.png`）。注意自动化要「松手后立刻点」：uiautomator dump 一次约 5 s，读完再点已超出 1.2 s 停留期，第一次这样测时 ▶ 已淡出、点了文字不跳——这是脚本时序问题，不是 bug。
 
-### 25.5 构建
+### 25.5 构建与 App 内更新 E2E（v0.2.4 → v0.2.5，镜像加速首次真实测速）
 
 - `gradlew test :app:assembleRelease` 退出 0。单元测试 63 项全过（本次重跑受影响模块：`LrcParserTest 10`、`VersionCompareTest 11`；`PluginMarketTest 7`、`PluginPackageInstallerTest 12`、`NodeProtocolTest 8`、`NodeProviderLoginTest 5`、`ProviderRegistryTest 10` 无改动 up-to-date 沿用）。
 - APK 54,855,595 B（52.31 MB），SHA-256 `27DD02FE382B23C9B000402E60EE6845C506A6C43EAF25501C2E9A77B8947BF8`，`versionCode 10 / versionName 0.2.5`，仅 arm64-v8a，签名沿用 `CN=MUSE-PRISM`。
 - 大小与 v0.2.4 字节数相同（54,855,595）属巧合：zip 条目对比 `classes.dex` 6,771,580 → **6,773,256 B（+1,676）**、`baseline.prof` 5,105 → 5,123 B、Manifest versionCode 变化，zipalign 后总字节数恰好一致；SHA-256 不同，App 内更新以 SHA-256 校验为准。
+- **App 内更新 E2E**（模拟器装着 v0.2.4，国内直连不走代理）：⚙ → 应用更新 → 检查更新 → **7 s** 发现 v0.2.5 并显示版本说明 → 下载并安装 → logcat `PRISM-Update: update download attempt 1/5: gh-proxy.org` → **47.5 s 下完 54,855,595 B（≈ 1.1 MB/s），第一个源就成功、未换源** → SHA-256 校验通过 → 系统安装器「Do you want to update this app?」→ Update →「App installed.」→ `versionCode 10 / versionName 0.2.5`。
+  对比 §24.6 的 v0.2.3 旧直链基线（≈ 75 KB/s、12 分钟）：**快约 15 倍**，整包不到 1 分钟。这是 v0.2.4 镜像逻辑在真实设备上的首次速度验证（当时留的尾巴）。
+  升级后 4 个插件全部保留并加载（bilibili 1.9.4 / msr 1.0.1 / netease 2.1.10 / qq 2.1.1），会话恢复 `restored 8 items from playlist(222), index=2, anchor=136`，无 FATAL。证据：`.build-logs/upd5-c.xml`（发现新版）、`upd5-installer.png`、`upd5-installed.png`、`upd5-after.png`。
 
 ### 25.6 已知限制
 
